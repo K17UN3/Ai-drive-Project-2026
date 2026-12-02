@@ -16,9 +16,58 @@ export class ChatV2ServiceError extends Error {
 }
 
 const PASSWORD_REGEX = /^[a-zA-Z0-9]{6,20}$/;
+const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
 
 function trimSpaces(value: string): string {
   return value.replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
+}
+
+/**
+ * メッセージ投稿時の入力検証・正規化（V1仕様準拠：投稿者名1〜20文字・絵文字禁止、コメント1〜500文字）
+ */
+export function validatePostMessageInput(
+  rawUserName: unknown,
+  rawComment: unknown
+): { userName: string; comment: string } {
+  if (typeof rawUserName !== 'string' || typeof rawComment !== 'string') {
+    throw new ChatV2ServiceError(
+      '名前とメッセージは文字列で入力してください。',
+      400,
+      'INVALID_INPUT'
+    );
+  }
+
+  const userName = trimSpaces(rawUserName);
+  const nameLen = Array.from(userName).length;
+  if (nameLen < 1 || nameLen > 20) {
+    throw new ChatV2ServiceError(
+      '名前は1文字以上20文字以内で入力してください。',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  if (EMOJI_REGEX.test(userName)) {
+    throw new ChatV2ServiceError(
+      '名前に絵文字は使用できません。',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  // 改行統一・前後空白除去・連続改行正規化
+  const unified = rawComment.replace(/\r\n?/g, '\n');
+  const trimmed = trimSpaces(unified);
+  const comment = trimmed.replace(/\n{2,}/g, '\n');
+  const commentLen = Array.from(comment).length;
+  if (commentLen < 1 || commentLen > 500) {
+    throw new ChatV2ServiceError(
+      'メッセージは1文字以上500文字以内で入力してください。',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  return { userName, comment };
 }
 
 /**
@@ -203,5 +252,75 @@ export const chatV2Service = {
       return;
     }
     await chatV2Model.leaveSeat(rawSeatToken.trim());
+  },
+
+  /**
+   * 入室資格検証付きのメッセージ投稿・DB保存（保存先行原則）
+   */
+  async postMessage(
+    rawSeatToken: unknown,
+    rawUserName: unknown,
+    rawComment: unknown
+  ): Promise<ChatV2MessageItem> {
+    if (typeof rawSeatToken !== 'string' || rawSeatToken.trim().length === 0) {
+      throw new ChatV2ServiceError(
+        '入室資格が確認できません。ルームへ入室し直してください。',
+        401,
+        'UNAUTHORIZED'
+      );
+    }
+
+    const { userName, comment } = validatePostMessageInput(rawUserName, rawComment);
+    const result = await chatV2Model.insertMessageWithAuth(
+      rawSeatToken.trim(),
+      userName,
+      comment
+    );
+
+    if (!result.saved) {
+      throw new ChatV2ServiceError(
+        '入室資格の有効期限が切れているか、ルームが終了しています。再度入室してください。',
+        401,
+        'SEAT_EXPIRED'
+      );
+    }
+
+    return result.message;
+  },
+
+  /**
+   * 入室資格検証付きの差分メッセージ同期（複数インスタンス間補完用）
+   */
+  async syncMessages(
+    rawSeatToken: unknown,
+    rawAfterId: unknown
+  ): Promise<{ roomId: number; activeCount: number; messages: ChatV2MessageItem[] }> {
+    if (typeof rawSeatToken !== 'string' || rawSeatToken.trim().length === 0) {
+      throw new ChatV2ServiceError(
+        '入室資格が確認できません。',
+        401,
+        'UNAUTHORIZED'
+      );
+    }
+    const afterId = Number(rawAfterId);
+    const safeAfterId = Number.isInteger(afterId) && afterId > 0 ? afterId : 0;
+
+    const result = await chatV2Model.syncMessagesWithAuth(
+      rawSeatToken.trim(),
+      safeAfterId
+    );
+    if (!result.authorized) {
+      throw new ChatV2ServiceError(
+        '入室資格の有効期限が切れているか、ルームが終了しています。',
+        401,
+        'SEAT_EXPIRED'
+      );
+    }
+
+    return {
+      roomId: result.roomId,
+      activeCount: result.activeCount,
+      messages: result.messages,
+    };
   },
 };

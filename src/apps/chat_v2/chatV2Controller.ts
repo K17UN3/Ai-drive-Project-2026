@@ -102,4 +102,37 @@ export const chatV2Controller = {
       return handleControllerError(res, err, 'leaveRoom');
     }
   },
+
+  /**
+   * GET /api/chat/v2/sync - 複数インスタンス間差分同期＆生存更新
+   */
+  async syncMessages(req: Request, res: Response) {
+    try {
+      const seatToken = req.query.seatToken;
+      const afterId = req.query.afterId;
+      const result = await chatV2Service.syncMessages(seatToken, afterId);
+      return res.status(200).json({
+        status: 'success',
+        data: result,
+      });
+    } catch (err) {
+      return handleControllerError(res, err, 'syncMessages');
+    }
+  },
+
+  /**
+   * POST /api/chat/v2/messages - HTTPフォールバックメッセージ投稿（保存先行）
+   */
+  async postMessage(req: Request, res: Response) {
+    try {
+      const { seatToken, userName, comment } = req.body ?? {};
+      const savedMessage = await chatV2Service.postMessage(seatToken, userName, comment);
+      return res.status(201).json({
+        status: 'success',
+        data: { message: savedMessage },
+      });
+    } catch (err) {
+      return handleControllerError(res, err, 'postMessage');
+    }
+  },
 };

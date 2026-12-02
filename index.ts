@@ -60,11 +60,11 @@ app.use('/api/ai/v2', aiV2Router);
 app.use('/chat/v2', chatV2PageRouter);
 app.use('/api/chat/v2', chatV2ApiRouter);
 
-// --- チャット機能 画面ルーティング登録 ---
+// --- チャット機能 V1 画面・APIルーティング登録 ---
 app.use('/chat', chatPageRouter);
 app.use('/api/chat', chatApiRouter);
 
-// --- HTTPサーバー & Socket.IO 初期化 (既存の app.listen を置換) ---
+// --- HTTPサーバー & Socket.IO 初期化 ---
 const httpServer = http.createServer(app);
 const io = new SocketIOServer(httpServer);
 

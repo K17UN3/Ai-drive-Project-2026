@@ -23,11 +23,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const activeRoomMeta = document.getElementById('active-room-meta');
   const leaveRoomBtn = document.getElementById('leave-room-btn');
   const messageListEl = document.getElementById('message-list');
+  const postForm = document.getElementById('post-message-form');
+  const userNameInput = document.getElementById('chat-user-name');
+  const commentInput = document.getElementById('chat-comment');
+  const postBtn = document.getElementById('post-message-btn');
 
   // タブ固有の入室状態
   let selectedRoomForJoin = null;
   let currentRoom = null;
   let currentSeatToken = null;
+  let lastMessageId = 0;
+  let syncTimerId = null;
   const renderedMessageIds = new Set();
 
   function clearMessages() {
@@ -50,10 +56,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function appendMessageSafe(msg) {
+    if (!msg || typeof msg.id !== 'number') {
+      return;
+    }
+    // すでに描画済みのIDはスキップ（履歴・新着・差分同期の重複除去）
     if (renderedMessageIds.has(msg.id)) {
       return;
     }
+    if (renderedMessageIds.size === 0) {
+      messageListEl.textContent = '';
+    }
     renderedMessageIds.add(msg.id);
+    if (msg.id > lastMessageId) {
+      lastMessageId = msg.id;
+    }
 
     const item = document.createElement('div');
     item.className = 'message-item';
@@ -77,10 +93,59 @@ document.addEventListener('DOMContentLoaded', () => {
     messageListEl.scrollTop = messageListEl.scrollHeight;
   }
 
+  function updateRoomMeta(room, activeCountOverride) {
+    if (!room) return;
+    const count = typeof activeCountOverride === 'number' ? activeCountOverride : room.activeCount;
+    const expireTime = new Date(room.expiresAt).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    activeRoomMeta.textContent = `参加席数: ${count} / ${room.maxCapacity} 名 ｜ ルーム有効期限: ${expireTime} まで`;
+  }
+
+  function stopSyncTimer() {
+    if (syncTimerId !== null) {
+      clearInterval(syncTimerId);
+      syncTimerId = null;
+    }
+  }
+
+  function startSyncTimer() {
+    stopSyncTimer();
+    // 複数インスタンス跨ぎの補完差分同期 兼 生存確認（2秒間隔）
+    syncTimerId = setInterval(async () => {
+      if (!currentRoom || !currentSeatToken) return;
+      try {
+        const url = `/api/chat/v2/sync?seatToken=${encodeURIComponent(currentSeatToken)}&afterId=${lastMessageId}`;
+        const res = await fetch(url);
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success') {
+          if (res.status === 401) {
+            const msg = json.message || '入室資格の有効期限が切れました。再度入室してください。';
+            exitToLobbyView();
+            showError(msg);
+            await fetchRooms();
+          }
+          return;
+        }
+        // 現在入室中のルームと一致するメッセージのみ反映
+        if (currentRoom && json.data.roomId === currentRoom.id) {
+          updateRoomMeta(currentRoom, json.data.activeCount);
+          if (Array.isArray(json.data.messages)) {
+            json.data.messages.forEach((m) => appendMessageSafe(m));
+          }
+        }
+      } catch (_) {
+        // 一時的な通信エラー時は次回サイクルで再試行
+      }
+    }, 2000);
+  }
+
   function enterRoomView(room, seatToken, messages) {
     currentRoom = room;
     currentSeatToken = seatToken;
     selectedRoomForJoin = null;
+    lastMessageId = 0;
 
     joinPasswordInput.value = '';
     joinPanel.classList.add('hidden');
@@ -88,11 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
     roomView.classList.remove('hidden');
 
     activeRoomTitle.textContent = room.name;
-    const expireTime = new Date(room.expiresAt).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    activeRoomMeta.textContent = `参加席数: ${room.activeCount} / ${room.maxCapacity} 名 ｜ ルーム有効期限: ${expireTime} まで`;
+    updateRoomMeta(room);
 
     messageListEl.textContent = '';
     renderedMessageIds.clear();
@@ -104,11 +165,15 @@ document.addEventListener('DOMContentLoaded', () => {
       emptyNote.textContent = 'まだメッセージはありません。';
       messageListEl.appendChild(emptyNote);
     }
+
+    startSyncTimer();
   }
 
   function exitToLobbyView() {
+    stopSyncTimer();
     currentRoom = null;
     currentSeatToken = null;
+    lastMessageId = 0;
     messageListEl.textContent = '';
     renderedMessageIds.clear();
     roomView.classList.add('hidden');
@@ -196,6 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchRooms();
   });
 
+  // 新規ルーム作成送信
   createForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearMessages();
@@ -211,30 +277,35 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({ name, password }),
       });
       const json = await res.json();
-
       if (!res.ok || json.status !== 'success') {
-        showError(json.message || 'ルームの作成に失敗しました。');
-        await fetchRooms();
-        return;
+        throw new Error(json.message || 'ルームの作成に失敗しました。');
       }
-
       roomNameInput.value = '';
       roomPasswordInput.value = '';
       showInfo(`ルーム「${json.data.room.name}」を作成しました。`);
       await fetchRooms();
     } catch (err) {
-      showError('ルーム作成リクエストの送信に失敗しました。');
+      showError(err instanceof Error ? err.message : 'ルームの作成に失敗しました。');
     } finally {
       createBtn.disabled = false;
     }
   });
 
-  // 入室フォーム送信
+  // 入室モーダルキャンセル
+  joinCancelBtn.addEventListener('click', () => {
+    clearMessages();
+    selectedRoomForJoin = null;
+    joinPasswordInput.value = '';
+    joinPanel.classList.add('hidden');
+  });
+
+  // パスワード照合・入室送信
   joinForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearMessages();
 
     if (!selectedRoomForJoin) {
+      showError('入室するルームを選択してください。');
       return;
     }
 
@@ -247,29 +318,18 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({ password }),
       });
       const json = await res.json();
-
       if (!res.ok || json.status !== 'success') {
-        showError(json.message || 'ルームへの入室に失敗しました。');
-        await fetchRooms();
-        return;
+        throw new Error(json.message || 'ルームへの入室に失敗しました。');
       }
-
       enterRoomView(json.data.room, json.data.seatToken, json.data.messages);
     } catch (err) {
-      showError('入室リクエストの送信に失敗しました。');
+      showError(err instanceof Error ? err.message : 'ルームへの入室に失敗しました。');
     } finally {
       joinSubmitBtn.disabled = false;
     }
   });
 
-  joinCancelBtn.addEventListener('click', () => {
-    clearMessages();
-    selectedRoomForJoin = null;
-    joinPasswordInput.value = '';
-    joinPanel.classList.add('hidden');
-  });
-
-  // ルーム一覧へ戻る（席解放）
+  // ルーム一覧へ戻る（席解放・表示リセット）
   leaveRoomBtn.addEventListener('click', async () => {
     clearMessages();
     const tokenToRelease = currentSeatToken;
@@ -287,6 +347,39 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     await fetchRooms();
+  });
+
+  // メッセージ送信（保存先行：DB保存成功後に画面反映＆他参加者へ同期）
+  postForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearMessages();
+
+    if (!currentRoom || !currentSeatToken) {
+      showError('ルームに入室していません。');
+      return;
+    }
+
+    const userName = userNameInput.value;
+    const comment = commentInput.value;
+
+    postBtn.disabled = true;
+    try {
+      const res = await fetch('/api/chat/v2/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seatToken: currentSeatToken, userName, comment }),
+      });
+      const json = await res.json();
+      if (!res.ok || json.status !== 'success') {
+        throw new Error(json.message || 'メッセージの送信に失敗しました。');
+      }
+      appendMessageSafe(json.data.message);
+      commentInput.value = '';
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'メッセージの送信に失敗しました。');
+    } finally {
+      postBtn.disabled = false;
+    }
   });
 
   // ブラウザタブ閉鎖・リロード時の席解放（sendBeacon）

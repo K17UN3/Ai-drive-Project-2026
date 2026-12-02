@@ -11,3 +11,5 @@ chatV2ApiRouter.get('/rooms', chatV2Controller.getRooms);
 chatV2ApiRouter.post('/rooms', chatV2Controller.createRoom);
 chatV2ApiRouter.post('/rooms/:roomId/join', chatV2Controller.joinRoom);
 chatV2ApiRouter.post('/leave', chatV2Controller.leaveRoom);
+chatV2ApiRouter.get('/sync', chatV2Controller.syncMessages);
+chatV2ApiRouter.post('/messages', chatV2Controller.postMessage);

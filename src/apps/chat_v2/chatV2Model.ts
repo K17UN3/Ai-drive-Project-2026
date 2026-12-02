@@ -32,6 +32,16 @@ export type JoinRoomResult =
     }
   | { joined: false; reason: 'ROOM_NOT_FOUND' | 'ROOM_FULL' };
 
+export type InsertMessageResult =
+  | { saved: true; message: ChatV2MessageItem }
+  | { saved: false; reason: 'UNAUTHORIZED_OR_EXPIRED' };
+
+export type SyncMessagesResult =
+  | { authorized: true; roomId: number; activeCount: number; messages: ChatV2MessageItem[] }
+  | { authorized: false };
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // V2ルーム作成排他用の固定アドバイザリロックキー
 const V2_ROOM_CREATE_LOCK_KEY = 20260201;
 
@@ -268,8 +278,7 @@ export const chatV2Model = {
    * 明示的退出・タブ閉鎖時の席解放
    */
   async leaveSeat(seatToken: string): Promise<void> {
-    // UUID形式でない文字列は無視
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seatToken)) {
+    if (!UUID_REGEX.test(seatToken)) {
       return;
     }
     await pool.query(
@@ -281,5 +290,143 @@ export const chatV2Model = {
       `,
       [seatToken]
     );
+  },
+
+  /**
+   * 入室資格とルーム有効期限を検証したうえでメッセージを保存する（保存先行）
+   */
+  async insertMessageWithAuth(
+    seatToken: string,
+    userName: string,
+    comment: string
+  ): Promise<InsertMessageResult> {
+    if (!UUID_REGEX.test(seatToken)) {
+      return { saved: false, reason: 'UNAUTHORIZED_OR_EXPIRED' };
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // 有効な入室資格かつ有効期限内のルームであることを検証し、生存時刻を更新
+      const seatRes = await client.query<{ room_id: number }>(
+        `
+        UPDATE chat_v2_seats s
+        SET last_seen_at = NOW(),
+            is_active = TRUE
+        FROM chat_v2_rooms r
+        WHERE s.seat_token = $1
+          AND s.room_id = r.id
+          AND s.token_expires_at > NOW()
+          AND r.expires_at > NOW()
+        RETURNING s.room_id;
+        `,
+        [seatToken]
+      );
+
+      if (seatRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return { saved: false, reason: 'UNAUTHORIZED_OR_EXPIRED' };
+      }
+
+      const roomId = Number(seatRes.rows[0].room_id);
+
+      const insertRes = await client.query(
+        `
+        INSERT INTO chat_v2_messages (room_id, user_name, comment)
+        VALUES ($1, $2, $3)
+        RETURNING id, room_id, user_name, comment, created_at;
+        `,
+        [roomId, userName, comment]
+      );
+
+      await client.query('COMMIT');
+
+      const row = insertRes.rows[0];
+      return {
+        saved: true,
+        message: {
+          id: Number(row.id),
+          roomId: Number(row.room_id),
+          userName: row.user_name,
+          comment: row.comment,
+          createdAt: new Date(row.created_at).toISOString(),
+        },
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
+  /**
+   * 入室資格検証付きの差分メッセージ取得（複数インスタンス間同期・Heartbeat兼任）
+   */
+  async syncMessagesWithAuth(
+    seatToken: string,
+    afterId: number
+  ): Promise<SyncMessagesResult> {
+    if (!UUID_REGEX.test(seatToken)) {
+      return { authorized: false };
+    }
+
+    const seatRes = await pool.query<{ room_id: number }>(
+      `
+      UPDATE chat_v2_seats s
+      SET last_seen_at = NOW(),
+          is_active = TRUE
+      FROM chat_v2_rooms r
+      WHERE s.seat_token = $1
+        AND s.room_id = r.id
+        AND s.token_expires_at > NOW()
+        AND r.expires_at > NOW()
+      RETURNING s.room_id;
+      `,
+      [seatToken]
+    );
+
+    if (seatRes.rows.length === 0) {
+      return { authorized: false };
+    }
+
+    const roomId = Number(seatRes.rows[0].room_id);
+
+    const [msgRes, countRes] = await Promise.all([
+      pool.query(
+        `
+        SELECT id, room_id, user_name, comment, created_at
+        FROM chat_v2_messages
+        WHERE room_id = $1 AND id > $2
+        ORDER BY id ASC
+        LIMIT 50;
+        `,
+        [roomId, afterId]
+      ),
+      pool.query<{ cnt: number }>(
+        `
+        SELECT COUNT(*)::int AS cnt
+        FROM chat_v2_seats
+        WHERE room_id = $1
+          AND is_active = TRUE
+          AND last_seen_at >= NOW() - INTERVAL '120 seconds';
+        `,
+        [roomId]
+      ),
+    ]);
+
+    return {
+      authorized: true,
+      roomId,
+      activeCount: Number(countRes.rows[0]?.cnt ?? 0),
+      messages: msgRes.rows.map((m) => ({
+        id: Number(m.id),
+        roomId: Number(m.room_id),
+        userName: m.user_name,
+        comment: m.comment,
+        createdAt: new Date(m.created_at).toISOString(),
+      })),
+    };
   },
 };
