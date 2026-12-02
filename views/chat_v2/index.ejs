@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= title %></title>
+  <style>
+    body { font-family: sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; color: #222; background: #f8fafc; }
+    h1 { font-size: 1.5rem; margin-bottom: 8px; }
+    h2 { font-size: 1.15rem; margin-top: 0; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+    .nav-links { margin-bottom: 16px; font-size: 0.9rem; }
+    .nav-links a { color: #2563eb; text-decoration: none; margin-right: 12px; }
+    .nav-links a:hover { text-decoration: underline; }
+    .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-weight: bold; margin-bottom: 4px; font-size: 0.92rem; }
+    input[type="text"], input[type="password"], textarea {
+      width: 100%; box-sizing: border-box; padding: 8px 10px;
+      border: 1px solid #94a3b8; border-radius: 4px; font-size: 1rem; font-family: inherit;
+    }
+    textarea { resize: vertical; }
+    button {
+      background: #2563eb; color: #fff; border: none; padding: 9px 16px;
+      border-radius: 4px; font-size: 0.95rem; cursor: pointer; font-weight: bold;
+    }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-secondary { background: #475569; }
+    .btn-secondary:hover:not(:disabled) { background: #334155; }
+    .alert-error {
+      background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
+      padding: 10px 12px; border-radius: 6px; margin-bottom: 16px; font-weight: bold;
+    }
+    .alert-info {
+      background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe;
+      padding: 10px 12px; border-radius: 6px; margin-bottom: 16px;
+    }
+    .hidden { display: none !important; }
+    .room-list { list-style: none; padding: 0; margin: 0; }
+    .room-item {
+      display: flex; justify-content: space-between; align-items: center;
+      border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; margin-bottom: 8px; background: #f8fafc;
+    }
+    .room-meta { font-size: 0.85rem; color: #475569; margin-top: 4px; }
+    .message-box {
+      border: 1px solid #cbd5e1; border-radius: 6px; height: 320px;
+      overflow-y: auto; padding: 12px; background: #f8fafc; margin-bottom: 14px;
+    }
+    .message-item {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px; margin-bottom: 8px;
+    }
+    .message-header { font-size: 0.82rem; color: #64748b; margin-bottom: 4px; }
+    .message-body { white-space: pre-wrap; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <div class="nav-links">
+    <a href="/">← TOPページ</a>
+    <a href="/chat">全体チャット (V1)</a>
+  </div>
+
+  <h1><%= title %></h1>
+
+  <!-- 共通メッセージ領域 -->
+  <div id="global-error" class="alert-error hidden"></div>
+  <div id="global-info" class="alert-info hidden"></div>
+
+  <!-- ① ロビー画面（ルーム一覧・入室パスワード入力・新規作成） -->
+  <div id="lobby-view">
+    <!-- パスワード入力パネル（入室ボタン押下時に表示） -->
+    <div id="join-room-panel" class="card hidden" style="border-color: #2563eb;">
+      <h2>ルーム入室確認：「<span id="join-target-room-name"></span>」</h2>
+      <form id="join-room-form">
+        <div class="form-group">
+          <label for="join-room-password">ルームパスワード（半角英数字6〜20文字）</label>
+          <input type="password" id="join-room-password" maxlength="20" placeholder="パスワードを入力" required />
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="submit" id="join-submit-btn">入室する</button>
+          <button type="button" id="join-cancel-btn" class="btn-secondary">キャンセル</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- 有効ルーム一覧 -->
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 style="border: none; margin: 0; padding: 0;">有効なルーム一覧（<span id="room-count-label">0 / 5</span> 部屋）</h2>
+        <button type="button" id="refresh-rooms-btn" class="btn-secondary">一覧を更新</button>
+      </div>
+      <p id="empty-rooms-msg" style="color: #64748b; font-size: 0.92rem;">現在作成されている有効なルームはありません。</p>
+      <ul id="room-list" class="room-list"></ul>
+    </div>
+
+    <!-- 新規ルーム作成フォーム -->
+    <div class="card">
+      <h2>新しいルームを作成（最大5部屋・有効期限90分）</h2>
+      <form id="create-room-form">
+        <div class="form-group">
+          <label for="new-room-name">ルーム名（2〜20文字）</label>
+          <input type="text" id="new-room-name" maxlength="20" placeholder="例: 1班ルーム" required />
+        </div>
+        <div class="form-group">
+          <label for="new-room-password">パスワード（半角英数字6〜20文字）</label>
+          <input type="password" id="new-room-password" maxlength="20" placeholder="例: team01pass" required />
+        </div>
+        <button type="submit" id="create-room-btn">ルームを作成する</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ② 入室後のチャットルーム画面 -->
+  <div id="room-view" class="hidden">
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div>
+          <h2 id="active-room-title" style="border: none; margin: 0; padding: 0;">ルーム名</h2>
+          <div id="active-room-meta" class="room-meta">参加席数: - / 5 名</div>
+        </div>
+        <button type="button" id="leave-room-btn" class="btn-secondary">ルーム一覧へ戻る</button>
+      </div>
+
+      <div id="message-list" class="message-box"></div>
+
+      <form id="post-message-form">
+        <div class="form-group">
+          <label for="chat-user-name">表示名（1〜20文字・絵文字不可）</label>
+          <input type="text" id="chat-user-name" maxlength="20" placeholder="例: 山田太郎" required />
+        </div>
+        <div class="form-group">
+          <label for="chat-comment">メッセージ（1〜500文字）</label>
+          <textarea id="chat-comment" rows="3" maxlength="500" placeholder="メッセージを入力..." required></textarea>
+        </div>
+        <button type="submit" id="post-message-btn">送信する</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/chat_v2/chat.js"></script>
+</body>
+</html>

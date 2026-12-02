@@ -6,6 +6,7 @@ import { todoRouter } from './src/apps/todo/todoRouter';
 import { aiRouter } from './src/apps/ai/aiRouter';
 import { aiV2Router } from './src/apps/ai/v2/aiV2Router';
 import { chatPageRouter, chatApiRouter } from './src/apps/chat/chatRouter';
+import { chatV2PageRouter, chatV2ApiRouter } from './src/apps/chat_v2/chatV2Router';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -55,11 +56,15 @@ app.use('/api/ai', aiRouter);   // POST /api/ai/ask, GET /api/ai/history (API)
 // --- AI質問機能 V2 APIルーティング登録 ---
 app.use('/api/ai/v2', aiV2Router);
 
-// --- チャット機能 画面ルーティング登録 ---
+// --- チャット機能 V2 ルーティング登録 (/chat より先に登録) ---
+app.use('/chat/v2', chatV2PageRouter);
+app.use('/api/chat/v2', chatV2ApiRouter);
+
+// --- チャット機能 V1 画面・APIルーティング登録 ---
 app.use('/chat', chatPageRouter);
 app.use('/api/chat', chatApiRouter);
 
-// --- HTTPサーバー & Socket.IO 初期化 (既存の app.listen を置換) ---
+// --- HTTPサーバー & Socket.IO 初期化 ---
 const httpServer = http.createServer(app);
 const io = new SocketIOServer(httpServer);
 
