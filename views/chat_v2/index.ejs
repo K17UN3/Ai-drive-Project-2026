@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= title %></title>
+  <style>
+    body { font-family: sans-serif; max-width: 780px; margin: 24px auto; padding: 0 16px; line-height: 1.5; color: #1f2937; }
+    .hidden { display: none !important; }
+    .header-bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e5e7eb; padding-bottom: 12px; margin-bottom: 16px; }
+    .nav-links a { margin-left: 12px; font-size: 0.9rem; color: #2563eb; text-decoration: none; }
+    .nav-links a:hover { text-decoration: underline; }
+    .alert-error { background: #fee2e2; border: 1px solid #ef4444; color: #991b1b; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; }
+    .alert-info { background: #dbeafe; border: 1px solid #3b82f6; color: #1e40af; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; }
+    .card { background: #fff; border: 1px solid #d1d5db; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+    .card h2 { margin-top: 0; font-size: 1.15rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
+    .room-list { list-style: none; padding: 0; margin: 0; }
+    .room-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1px solid #e5e7eb; border-radius: 6px; margin-bottom: 8px; background: #f9fafb; }
+    .room-meta { font-size: 0.85rem; color: #4b5563; margin-top: 2px; }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-weight: bold; margin-bottom: 4px; font-size: 0.9rem; }
+    input[type="text"], input[type="password"] { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #9ca3af; border-radius: 4px; font-size: 1rem; }
+    button { background: #2563eb; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-size: 0.95rem; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    button.btn-secondary { background: #4b5563; }
+    button.btn-secondary:hover { background: #374151; }
+  </style>
+</head>
+<body>
+  <div class="header-bar">
+    <h1><%= title %></h1>
+    <div class="nav-links">
+      <a href="/chat">全体チャット(V1)</a>
+      <a href="/">TOPへ戻る</a>
+    </div>
+  </div>
+
+  <!-- メッセージ通知領域 -->
+  <div id="global-error" class="alert-error hidden" role="alert"></div>
+  <div id="global-info" class="alert-info hidden" role="status"></div>
+
+  <!-- ① ルーム一覧・新規作成画面 -->
+  <div id="lobby-view">
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 style="border: none; margin: 0; padding: 0;">
+          有効なルーム一覧（<span id="room-count-label">0 / 5</span> 部屋）
+        </h2>
+        <button type="button" id="refresh-rooms-btn" class="btn-secondary">一覧を更新</button>
+      </div>
+      <p style="font-size: 0.85rem; color: #4b5563; margin-top: 0;">
+        ※ 各ルームは作成から90分間有効です。定員は各ルーム5名です。
+      </p>
+      <ul id="room-list" class="room-list"></ul>
+      <p id="empty-rooms-msg" class="hidden" style="color: #6b7280; text-align: center; padding: 16px 0;">
+        現在作成されているルームはありません。下のフォームから作成してください。
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>新しいルームを作成</h2>
+      <form id="create-room-form">
+        <div class="form-group">
+          <label for="new-room-name">ルーム名（2〜20文字・同名重複不可）</label>
+          <input type="text" id="new-room-name" maxlength="20" placeholder="例: 1班ディスカッション" required />
+        </div>
+        <div class="form-group">
+          <label for="new-room-password">ルームパスワード（6〜20文字の半角英数字のみ）</label>
+          <input type="password" id="new-room-password" maxlength="20" placeholder="例: team01pass" autocomplete="new-password" required />
+        </div>
+        <button type="submit" id="create-room-btn">ルームを作成する</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/chat_v2/chat.js"></script>
+</body>
+</html>
