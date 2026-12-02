@@ -9,3 +9,5 @@ chatV2PageRouter.get('/', chatV2Controller.renderPage);
 export const chatV2ApiRouter = Router();
 chatV2ApiRouter.get('/rooms', chatV2Controller.getRooms);
 chatV2ApiRouter.post('/rooms', chatV2Controller.createRoom);
+chatV2ApiRouter.post('/rooms/:roomId/join', chatV2Controller.joinRoom);
+chatV2ApiRouter.post('/leave', chatV2Controller.leaveRoom);

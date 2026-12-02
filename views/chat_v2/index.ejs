@@ -25,6 +25,11 @@
     button:disabled { background: #9ca3af; cursor: not-allowed; }
     button.btn-secondary { background: #4b5563; }
     button.btn-secondary:hover { background: #374151; }
+    .join-panel { background: #eff6ff; border: 2px solid #3b82f6; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+    .message-box { border: 1px solid #d1d5db; border-radius: 6px; height: 320px; overflow-y: auto; padding: 12px; background: #f9fafb; margin-bottom: 14px; }
+    .message-item { background: #fff; border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; }
+    .message-header { font-size: 0.82rem; color: #4b5563; margin-bottom: 4px; }
+    .message-body { white-space: pre-wrap; word-break: break-word; }
   </style>
 </head>
 <body>
@@ -42,6 +47,23 @@
 
   <!-- ① ルーム一覧・新規作成画面 -->
   <div id="lobby-view">
+    <!-- パスワード入力フォーム（ルーム選択時に表示） -->
+    <div id="join-room-panel" class="join-panel hidden">
+      <h2 style="margin-top: 0; font-size: 1.1rem;">
+        ルーム「<span id="join-target-room-name"></span>」へ入室
+      </h2>
+      <form id="join-room-form">
+        <div class="form-group">
+          <label for="join-room-password">パスワードを入力してください</label>
+          <input type="password" id="join-room-password" maxlength="20" placeholder="作成者から共有されたパスワード" autocomplete="off" required />
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="submit" id="join-submit-btn">入室する</button>
+          <button type="button" id="join-cancel-btn" class="btn-secondary">キャンセル</button>
+        </div>
+      </form>
+    </div>
+
     <div class="card">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
         <h2 style="border: none; margin: 0; padding: 0;">
@@ -71,6 +93,24 @@
         </div>
         <button type="submit" id="create-room-btn">ルームを作成する</button>
       </form>
+    </div>
+  </div>
+
+  <!-- ② 入室後のチャットルーム画面（工程B：入室確認・退出・履歴枠） -->
+  <div id="room-view" class="hidden">
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div>
+          <h2 id="active-room-title" style="border: none; margin: 0; padding: 0;">ルーム名</h2>
+          <div id="active-room-meta" class="room-meta">参加席数: - / 5 名</div>
+        </div>
+        <button type="button" id="leave-room-btn" class="btn-secondary">ルーム一覧へ戻る</button>
+      </div>
+
+      <div id="message-list" class="message-box"></div>
+      <p style="font-size: 0.85rem; color: #6b7280; margin: 0;">
+        ※ メッセージ投稿・リアルタイム受信機能は次の工程Cで有効化されます。
+      </p>
     </div>
   </div>
 

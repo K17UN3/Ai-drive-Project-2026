@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { promisify } from 'util';
-import { chatV2Model, ChatV2RoomSummary } from './chatV2Model';
+import { chatV2Model, ChatV2MessageItem, ChatV2RoomSummary } from './chatV2Model';
 
 const scryptAsync = promisify(crypto.scrypt);
 
@@ -74,6 +74,26 @@ export async function hashRoomPassword(plainPassword: string): Promise<string> {
   return `${salt}:${derivedKey.toString('hex')}`;
 }
 
+/**
+ * パスワードハッシュ照合（タイミング攻撃対策済み）
+ */
+export async function verifyRoomPassword(
+  plainPassword: string,
+  storedHash: string
+): Promise<boolean> {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) {
+    return false;
+  }
+  const [salt, keyHex] = parts;
+  const keyBuffer = Buffer.from(keyHex, 'hex');
+  const derivedKey = (await scryptAsync(plainPassword, salt, 64)) as Buffer;
+  if (keyBuffer.length !== derivedKey.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(keyBuffer, derivedKey);
+}
+
 export const chatV2Service = {
   /**
    * 有効ルーム一覧の取得（90分有効期限内のみ）
@@ -106,5 +126,82 @@ export const chatV2Service = {
     }
 
     return result.room;
+  },
+
+  /**
+   * ルーム入室処理（パスワード照合・5席上限排他・10分有効トークン発行・最新20件履歴取得）
+   */
+  async joinRoom(
+    rawRoomId: unknown,
+    rawPassword: unknown
+  ): Promise<{
+    seatToken: string;
+    tokenExpiresAt: string;
+    room: ChatV2RoomSummary;
+    messages: ChatV2MessageItem[];
+  }> {
+    const roomId = Number(rawRoomId);
+    if (!Number.isInteger(roomId) || roomId <= 0) {
+      throw new ChatV2ServiceError('不正なルームIDです。', 400, 'INVALID_ROOM_ID');
+    }
+
+    if (typeof rawPassword !== 'string' || rawPassword.length === 0) {
+      throw new ChatV2ServiceError(
+        'パスワードを入力してください。',
+        400,
+        'PASSWORD_REQUIRED'
+      );
+    }
+
+    const roomAuth = await chatV2Model.findActiveRoomForAuth(roomId);
+    if (!roomAuth) {
+      throw new ChatV2ServiceError(
+        '指定されたルームは存在しないか、有効期限（90分）が終了しています。',
+        404,
+        'ROOM_NOT_FOUND'
+      );
+    }
+
+    const isMatch = await verifyRoomPassword(rawPassword, roomAuth.passwordHash);
+    if (!isMatch) {
+      throw new ChatV2ServiceError(
+        'パスワードが正しくありません。',
+        401,
+        'INVALID_PASSWORD'
+      );
+    }
+
+    const joinResult = await chatV2Model.joinRoomWithSeatLimit(roomId);
+    if (!joinResult.joined) {
+      if (joinResult.reason === 'ROOM_FULL') {
+        throw new ChatV2ServiceError(
+          'このルームは満席（定員5名）のため入室できません。',
+          409,
+          'ROOM_FULL'
+        );
+      }
+      throw new ChatV2ServiceError(
+        '指定されたルームは有効期限が終了しています。',
+        404,
+        'ROOM_NOT_FOUND'
+      );
+    }
+
+    return {
+      seatToken: joinResult.seatToken,
+      tokenExpiresAt: joinResult.tokenExpiresAt,
+      room: joinResult.room,
+      messages: joinResult.messages,
+    };
+  },
+
+  /**
+   * ルーム退出時の席解放処理
+   */
+  async leaveRoom(rawSeatToken: unknown): Promise<void> {
+    if (typeof rawSeatToken !== 'string' || rawSeatToken.trim().length === 0) {
+      return;
+    }
+    await chatV2Model.leaveSeat(rawSeatToken.trim());
   },
 };

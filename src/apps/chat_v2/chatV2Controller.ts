@@ -65,4 +65,41 @@ export const chatV2Controller = {
       return handleControllerError(res, err, 'createRoom');
     }
   },
+
+  /**
+   * POST /api/chat/v2/rooms/:roomId/join - パスワード照合・席確保・履歴取得
+   */
+  async joinRoom(req: Request, res: Response) {
+    try {
+      const { roomId } = req.params;
+      const { password } = req.body ?? {};
+      const result = await chatV2Service.joinRoom(roomId, password);
+      console.log(`[ChatV2 Room Joined] roomId=${result.room.id}, activeCount=${result.room.activeCount}`);
+      return res.status(200).json({
+        status: 'success',
+        data: result,
+      });
+    } catch (err) {
+      return handleControllerError(res, err, 'joinRoom');
+    }
+  },
+
+  /**
+   * POST /api/chat/v2/leave - 退出・タブ閉鎖時の席解放
+   */
+  async leaveRoom(req: Request, res: Response) {
+    try {
+      const seatToken =
+        (req.body && typeof req.body.seatToken === 'string' ? req.body.seatToken : null) ||
+        (typeof req.query.seatToken === 'string' ? req.query.seatToken : null);
+
+      await chatV2Service.leaveRoom(seatToken);
+      return res.status(200).json({
+        status: 'success',
+        data: { left: true },
+      });
+    } catch (err) {
+      return handleControllerError(res, err, 'leaveRoom');
+    }
+  },
 };
