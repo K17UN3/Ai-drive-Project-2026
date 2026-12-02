@@ -98,15 +98,13 @@ export const chatV2Service = {
           'ROOM_LIMIT_EXCEEDED'
         );
       }
-      if (result.reason === 'DUPLICATE_ROOM_NAME') {
-        throw new ChatV2ServiceError(
-          'そのルーム名はすでに使われています。別の名前を指定してください。',
-          409,
-          'DUPLICATE_ROOM_NAME'
-        );
-      }
+      throw new ChatV2ServiceError(
+        'そのルーム名はすでに使われています。別の名前を指定してください。',
+        409,
+        'DUPLICATE_ROOM_NAME'
+      );
     }
 
-    return result.room!;
+    return result.room;
   },
 };
