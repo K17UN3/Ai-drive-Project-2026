@@ -408,17 +408,42 @@ export async function analyzeTextWithAi(
   }, AI_TIMEOUT_MS);
 
   try {
-    const response = await ai.models.generateContent({
-      model: modelName,
-      contents: userText,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: triagegapResponseSchema,
-        temperature: 0.2,
-        abortSignal: abortController.signal,
-      },
-    });
+    // 一時的な高負荷 (503 UNAVAILABLE) に備え、最大1回だけ自動リトライする
+    let response;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        response = await ai.models.generateContent({
+          model: modelName,
+          contents: userText,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: triagegapResponseSchema,
+            temperature: 0.2,
+            abortSignal: abortController.signal,
+          },
+        });
+        break;
+      } catch (innerError: unknown) {
+        const innerStatus =
+          typeof innerError === 'object' && innerError !== null && 'status' in innerError
+            ? Number((innerError as { status?: unknown }).status)
+            : 0;
+        if (innerStatus === 503 && attempt === 0 && !abortController.signal.aborted) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          continue;
+        }
+        throw innerError;
+      }
+    }
+
+    if (!response) {
+      throw new TriagegapServiceError(
+        503,
+        'AI_OVERLOADED',
+        '現在AIサーバーが混雑しています。数秒おいて再試行してください。'
+      );
+    }
 
     const rawText = response.text?.trim();
     if (!rawText) {
@@ -493,6 +518,14 @@ export async function analyzeTextWithAi(
         429,
         'RATE_LIMIT_EXCEEDED',
         'AIの利用制限に達しました。少し時間をおいて再試行してください。'
+      );
+    }
+
+    if (status === 503 || message.includes('503') || message.includes('UNAVAILABLE')) {
+      throw new TriagegapServiceError(
+        503,
+        'AI_OVERLOADED',
+        '現在AIサーバーが混雑しています。数秒おいて再試行してください。'
       );
     }
 
