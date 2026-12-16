@@ -11,6 +11,7 @@
     isBusy: false,
     tasks: [],
     recentlyCompleted: [],
+    chatHistory: [],
     highlightedTaskIds: new Set(),
   };
 
@@ -29,6 +30,8 @@
     charCounter: document.getElementById('char-counter'),
     interactSubmitBtn: document.getElementById('interact-submit-btn'),
     aiResponseArea: document.getElementById('ai-response-area'),
+    chatHistoryCount: document.getElementById('chat-history-count'),
+    chatHistoryList: document.getElementById('chat-history-list'),
     activeTaskCount: document.getElementById('active-task-count'),
     refreshBoardBtn: document.getElementById('refresh-board-btn'),
     activeTaskList: document.getElementById('active-task-list'),
@@ -273,6 +276,54 @@
   }
 
   /**
+   * 左ペインの「直近の課題・相談履歴（タスク連動型）」を描画する
+   */
+  function renderChatHistory() {
+    if (!el.chatHistoryCount || !el.chatHistoryList) return;
+
+    el.chatHistoryCount.textContent = `${state.chatHistory.length} 件`;
+    el.chatHistoryList.replaceChildren();
+
+    if (state.chatHistory.length === 0) {
+      const emptyNote = document.createElement('p');
+      emptyNote.className = 'tg-completed-meta';
+      emptyNote.textContent = '現在保持されている課題・相談履歴はありません。';
+      el.chatHistoryList.appendChild(emptyNote);
+      return;
+    }
+
+    for (const chat of state.chatHistory) {
+      const item = document.createElement('div');
+      item.className = 'tg-history-item';
+
+      const header = document.createElement('div');
+      header.className = 'tg-history-header';
+
+      const tag = document.createElement('span');
+      tag.className =
+        chat.mode === 'search' ? 'tg-history-tag search' : 'tg-history-tag';
+      tag.textContent = chat.mode === 'search' ? 'スキマ検索' : '課題登録';
+
+      const countSpan = document.createElement('span');
+      countSpan.className = 'tg-completed-meta';
+      countSpan.textContent = `連動タスク ${chat.linkedTaskCount} 件`;
+
+      header.append(tag, countSpan);
+
+      const userDiv = document.createElement('div');
+      userDiv.className = 'tg-history-user';
+      userDiv.textContent = `Q: ${chat.userMessage}`;
+
+      const aiDiv = document.createElement('div');
+      aiDiv.className = 'tg-history-ai';
+      aiDiv.textContent = `A: ${chat.aiResponse}`;
+
+      item.append(header, userDiv, aiDiv);
+      el.chatHistoryList.appendChild(item);
+    }
+  }
+
+  /**
    * APIレスポンスの JSON を安全にパースして返す共通 fetch ラッパー
    */
   async function requestJson(url, options = {}) {
@@ -315,8 +366,12 @@
       state.recentlyCompleted = Array.isArray(data.recentlyCompleted)
         ? data.recentlyCompleted
         : [];
+      state.chatHistory = Array.isArray(data.chatHistory)
+        ? data.chatHistory
+        : [];
       renderActiveTasks();
       renderCompletedTasks();
+      renderChatHistory();
       if (showFeedback) {
         showToast('最新の日時基準で優先度スコアを再計算しました。', 'info');
       }
@@ -474,6 +529,10 @@
           (data.createdTasks || []).map((t) => t.id)
         );
         state.tasks = Array.isArray(data.tasks) ? data.tasks : state.tasks;
+        if (Array.isArray(data.chatHistory)) {
+          state.chatHistory = data.chatHistory;
+          renderChatHistory();
+        }
         renderActiveTasks();
         showToast(data.message, 'success');
       } else if (data.resultType === 'search_result') {
@@ -481,6 +540,10 @@
           (data.matchedTasks || []).map((t) => t.id)
         );
         state.tasks = Array.isArray(data.tasks) ? data.tasks : state.tasks;
+        if (Array.isArray(data.chatHistory)) {
+          state.chatHistory = data.chatHistory;
+          renderChatHistory();
+        }
         renderActiveTasks();
       }
     } catch (error) {

@@ -117,6 +117,15 @@
             ここにAIの分解結果や、スキマ時間に合うおすすめタスクの提案が表示されます。
           </div>
         </div>
+
+        <!-- 直近の課題・相談履歴（タスク連動型自動削除） -->
+        <details id="chat-history-section" class="tg-history-details">
+          <summary class="tg-history-summary">
+            <span>直近の課題・相談履歴（タスク削除で自動消去）</span>
+            <span id="chat-history-count" class="tg-count-badge tg-count-muted">0 件</span>
+          </summary>
+          <div id="chat-history-list" class="tg-history-list"></div>
+        </details>
       </section>
 
       <!-- ==================== 右ペイン：ハイブリッド優先度ボード ==================== -->

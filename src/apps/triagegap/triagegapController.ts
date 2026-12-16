@@ -1,9 +1,12 @@
 import crypto from 'crypto';
 import { Request, Response } from 'express';
 import {
+  cleanupOrphanedChats,
+  createChatWithTasks,
   createTasksBatch,
   deleteTask,
   findIncompleteTasks,
+  findRecentChats,
   findRecentlyCompletedTasks,
   FocusLevel,
   searchTasks,
@@ -12,6 +15,7 @@ import {
 import {
   analyzeTextWithAi,
   attachPriorityScore,
+  generateSearchRecommendation,
   InteractionMode,
   isAiFeatureEnabled,
   sortTasksByPriority,
@@ -114,14 +118,18 @@ export function renderTriagegapPage(_req: Request, res: Response): void {
 
 /**
  * GET /api/triagegap/tasks
- * 未完了タスク（動的優先度順）と24時間以内完了タスク一覧を返す
+ * 未完了タスク（動的優先度順）・24時間以内完了タスク・有効チャット履歴一覧を返す
  */
 export async function getTasks(_req: Request, res: Response): Promise<void> {
   try {
+    // 完了後24時間経過・全タスク削除済みのチャット履歴を自動クリーンアップ
+    await cleanupOrphanedChats();
+
     const now = new Date();
-    const [incompleteRaw, completedRaw] = await Promise.all([
+    const [incompleteRaw, completedRaw, chatHistory] = await Promise.all([
       findIncompleteTasks(),
       findRecentlyCompletedTasks(),
+      findRecentChats(10),
     ]);
 
     const tasks = sortTasksByPriority(incompleteRaw, now);
@@ -132,7 +140,7 @@ export async function getTasks(_req: Request, res: Response): Promise<void> {
     sendSuccess(res, 200, {
       tasks,
       recentlyCompleted,
-      chatHistory: [],
+      chatHistory,
     });
   } catch (error: unknown) {
     handleControllerError(res, error);
@@ -141,7 +149,7 @@ export async function getTasks(_req: Request, res: Response): Promise<void> {
 
 /**
  * POST /api/triagegap/interact
- * モードに応じた統合対話処理（クイック検索 / AI課題分解 / モード不一致確認 / AI検索骨格）
+ * モードに応じた統合対話処理（クイック検索 / AI課題分解 / モード不一致確認 / 自然言語おすすめ検索）
  */
 export async function interact(req: Request, res: Response): Promise<void> {
   try {
@@ -302,12 +310,14 @@ export async function interact(req: Request, res: Response): Promise<void> {
 
     const confirmedMode = body.confirmedMode === true;
     const now = new Date();
+    const recentChats = await findRecentChats(5);
 
     const aiResult = await analyzeTextWithAi(
       mode as InteractionMode,
       trimmedText,
       confirmedMode,
-      now
+      now,
+      recentChats
     );
 
     // モード不一致検知（confirmedMode === false の場合のみ）
@@ -345,17 +355,30 @@ export async function interact(req: Request, res: Response): Promise<void> {
       const afterNow = new Date();
       const createdTasks = sortTasksByPriority(createdRaw, afterNow);
       const tasks = sortTasksByPriority(incompleteRaw, afterNow);
+      const message = `課題文から ${createdTasks.length} 件のタスクを分解して登録しました。`;
+
+      // チャット履歴と登録されたタスク群を紐づけて保存
+      await createChatWithTasks({
+        mode: 'register',
+        userMessage: trimmedText,
+        aiResponse: message,
+        extractedConditions: null,
+        taskIds: createdTasks.map((t) => t.id),
+      });
+
+      const updatedChatHistory = await findRecentChats(10);
 
       sendSuccess(res, 201, {
         resultType: 'registered',
-        message: `課題文から ${createdTasks.length} 件のタスクを分解して登録しました。`,
+        message,
         createdTasks,
         tasks,
+        chatHistory: updatedChatHistory,
       });
       return;
     }
 
-    // スキマ時間検索フロー（Phase 3 骨格：抽出条件で実在タスクを検索）
+    // スキマ時間検索フロー（実在タスク抽出＋AIおすすめ理由生成）
     const { maxMinutes, maxFocusLevel } = aiResult.searchCondition;
     const [matchedRaw, incompleteRaw] = await Promise.all([
       searchTasks(maxMinutes, maxFocusLevel),
@@ -366,11 +389,25 @@ export async function interact(req: Request, res: Response): Promise<void> {
     const matchedTasks = sortTasksByPriority(matchedRaw, afterNow);
     const tasks = sortTasksByPriority(incompleteRaw, afterNow);
 
-    const focusLabel = formatFocusLabel(maxFocusLevel);
-    const message =
-      matchedTasks.length > 0
-        ? `【${maxMinutes}分以内・集中度: ${focusLabel}】で取り組めるタスクが ${matchedTasks.length} 件見つかりました。まずは優先度の高い「${matchedTasks[0].title}」から着手するのがおすすめです。`
-        : `【${maxMinutes}分以内・集中度: ${focusLabel}】の条件に合致する未完了タスクはありませんでした。`;
+    const message = await generateSearchRecommendation({
+      userText: trimmedText,
+      appliedFilter: { maxMinutes, maxFocusLevel },
+      matchedTasks,
+      now: afterNow,
+    });
+
+    // ヒット件数が1件以上の場合のみ履歴保存（0件時はゴミ履歴を残さない）
+    if (matchedTasks.length > 0) {
+      await createChatWithTasks({
+        mode: 'search',
+        userMessage: trimmedText,
+        aiResponse: message,
+        extractedConditions: { maxMinutes, maxFocusLevel },
+        taskIds: matchedTasks.map((t) => t.id),
+      });
+    }
+
+    const updatedChatHistory = await findRecentChats(10);
 
     sendSuccess(res, 200, {
       resultType: 'search_result',
@@ -381,6 +418,7 @@ export async function interact(req: Request, res: Response): Promise<void> {
       message,
       matchedTasks,
       tasks,
+      chatHistory: updatedChatHistory,
     });
   } catch (error: unknown) {
     handleControllerError(res, error);
@@ -438,7 +476,7 @@ export async function patchTaskStatus(req: Request, res: Response): Promise<void
 
 /**
  * DELETE /api/triagegap/tasks/:id
- * タスクを物理削除する
+ * タスクを物理削除し、紐づくタスクがなくなったチャット履歴を自動削除する
  */
 export async function removeTask(req: Request, res: Response): Promise<void> {
   try {
@@ -453,6 +491,9 @@ export async function removeTask(req: Request, res: Response): Promise<void> {
       sendError(res, 404, 'NOT_FOUND', '指定されたタスクが見つかりません。');
       return;
     }
+
+    // 関連タスクが0件になったチャット履歴をクリーンアップ
+    await cleanupOrphanedChats();
 
     res.status(204).send();
   } catch (error: unknown) {

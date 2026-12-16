@@ -31,6 +31,19 @@ export interface NewTriagegapTaskInput {
 }
 
 /**
+ * チャット履歴DTO（REQ-TRIAGEGAP-008）
+ */
+export interface TriagegapChatHistoryItem {
+  id: number;
+  mode: 'register' | 'search';
+  userMessage: string;
+  aiResponse: string;
+  extractedConditions: Record<string, unknown> | null;
+  createdAt: string;
+  linkedTaskCount: number;
+}
+
+/**
  * PostgreSQL の行データ型（内部マッピング用）
  */
 interface TriagegapTaskRow {
@@ -320,4 +333,135 @@ export async function deleteTask(id: number): Promise<boolean> {
   `;
   const result = await pool.query<{ id: number }>(sql, [id]);
   return result.rows.length > 0;
+}
+
+// ============================================================================
+// 追加機能（TASK-TRIAGEGAP-008）：チャット履歴の保存・取得・自動クリーンアップ
+// ============================================================================
+
+/**
+ * チャット履歴（triagegap_chats）と関連タスク（triagegap_chat_tasks）を保存する
+ * taskIds が空配列の場合は保存しない（0件検索ヒット時のゴミ履歴防止）
+ */
+export async function createChatWithTasks(params: {
+  mode: 'register' | 'search';
+  userMessage: string;
+  aiResponse: string;
+  extractedConditions: Record<string, unknown> | null;
+  taskIds: number[];
+}): Promise<void> {
+  const uniqueTaskIds = Array.from(new Set(params.taskIds));
+  if (uniqueTaskIds.length === 0) {
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const insertChatSql = `
+      INSERT INTO triagegap_chats (
+        mode,
+        user_message,
+        ai_response,
+        extracted_conditions
+      )
+      VALUES ($1, $2, $3, $4::jsonb)
+      RETURNING id
+    `;
+    const conditionsJson = params.extractedConditions
+      ? JSON.stringify(params.extractedConditions)
+      : null;
+
+    const chatRes = await client.query<{ id: number }>(insertChatSql, [
+      params.mode,
+      params.userMessage,
+      params.aiResponse,
+      conditionsJson,
+    ]);
+
+    const chatId = chatRes.rows[0]?.id;
+    if (chatId) {
+      const insertLinkSql = `
+        INSERT INTO triagegap_chat_tasks (chat_id, task_id)
+        VALUES ($1, $2)
+        ON CONFLICT DO NOTHING
+      `;
+      for (const taskId of uniqueTaskIds) {
+        await client.query(insertLinkSql, [chatId, taskId]);
+      }
+    }
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * 紐づくタスクがすべて削除された、または完了後24時間以上経過したチャット履歴を自動削除する
+ */
+export async function cleanupOrphanedChats(): Promise<number> {
+  const sql = `
+    DELETE FROM triagegap_chats c
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM triagegap_chat_tasks ct
+      JOIN triagegap_tasks t ON t.id = ct.task_id
+      WHERE ct.chat_id = c.id
+        AND (
+          t.is_completed = FALSE
+          OR t.completed_at > NOW() - INTERVAL '24 hours'
+        )
+    )
+  `;
+  const result = await pool.query(sql);
+  return result.rowCount ?? 0;
+}
+
+/**
+ * 有効な直近チャット履歴を取得する（古い順または新しい順）
+ */
+export async function findRecentChats(
+  limit: number = 10
+): Promise<TriagegapChatHistoryItem[]> {
+  const sql = `
+    SELECT
+      c.id,
+      c.mode,
+      c.user_message,
+      c.ai_response,
+      c.extracted_conditions,
+      c.created_at,
+      COUNT(ct.task_id)::int AS linked_task_count
+    FROM triagegap_chats c
+    LEFT JOIN triagegap_chat_tasks ct ON ct.chat_id = c.id
+    GROUP BY c.id
+    ORDER BY c.created_at DESC, c.id DESC
+    LIMIT $1
+  `;
+
+  interface ChatRow {
+    id: number;
+    mode: 'register' | 'search';
+    user_message: string;
+    ai_response: string;
+    extracted_conditions: Record<string, unknown> | null;
+    created_at: Date | string;
+    linked_task_count: number;
+  }
+
+  const result = await pool.query<ChatRow>(sql, [limit]);
+  return result.rows.map((row) => ({
+    id: Number(row.id),
+    mode: row.mode,
+    userMessage: String(row.user_message),
+    aiResponse: String(row.ai_response),
+    extractedConditions: row.extracted_conditions ?? null,
+    createdAt: toIsoStringOrNull(row.created_at) ?? new Date().toISOString(),
+    linkedTaskCount: Number(row.linked_task_count ?? 0),
+  }));
 }
