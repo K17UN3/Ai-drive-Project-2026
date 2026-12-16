@@ -3,7 +3,6 @@
 ## 1. 実装方針・全体スケジュール
 
 ### 1.1 実装の基本方針
-
 * **段階的構築（必須機能優先）:** まず必須機能（`REQ-TRIAGEGAP-001`〜`006` / `DES-TRIAGEGAP-001`〜`006`）を小さく動作確認できる単位（Phase 1〜4）に分割して完成させ、安全な最小構成で Vercel へ初回デプロイ・疎通確認を行う（Phase 5）。その後、スケジュールと余裕に応じて追加機能（`REQ-TRIAGEGAP-007`〜`008` / Phase 6）を実装する。
 * **既存コード・DBの完全保護:** 既存テーブル（`todo_tasks`, `ai_qa_logs` 等）や既存ルートは一切変更せず、新規テーブルは `triagegap_` プレフィックス、新規コードは `triagegap` 専用ディレクトリへ隔離する。既存ファイルの変更は `index.ts`（ルーターマウント）と `views/index.ejs`（導線リンク）の2ファイルのみに限定する。
 * **AIコンテキスト節約:** 無料AIでの実装支援を前提とし、1タスクあたりの新規作成・編集対象を1〜3ファイル以内に抑える。
@@ -15,34 +14,33 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | DBテーブル構築・接続確認（`triagegap_tasks` ほか） | `REQ-TRIAGEGAP-002`, `102`, `203` | 〜 1月11日 |
 | **Phase 2** | バックエンド基盤・基本CRUD・優先度計算・クイック検索API | `REQ-TRIAGEGAP-001`, `002`, `004`, `005` | 〜 1月11日 |
-| **Phase 3** | AI連携（JST基準課題分解・2択意図判定・不一致確認・`search`条件抽出骨格） | `REQ-TRIAGEGAP-003`, `006`, `101`, `105`, `204` | 〜 1月12日 |
-| **Phase 4** | フロントエンドUI（2ペイン画面・インラインJS排除のクリーン実装）＆既存統合 | `REQ-TRIAGEGAP-001`〜`006`, `103`, `201`, `202` | 〜 1月12日 |
+| **Phase 3** | AI連携（JST基準課題分解・2択意図判定・`search`条件抽出骨格） | `REQ-TRIAGEGAP-003`, `006`, `101`, `105`, `204` | 〜 1月12日 |
+| **Phase 4** | フロントエンドUI（2ペイン画面・非同期ボード）＆既存統合 | `REQ-TRIAGEGAP-001`〜`006`, `103`, `201`, `202` | 〜 1月12日 |
 | **Phase 5** | 総合テスト・回帰確認・Vercel初回本番デプロイ＆公開検証 | `REQ-TRIAGEGAP-201`〜`204` | **1月13日（必須完了）** |
-| **Phase 6** | `[追加]` 自然言語スキマ時間相談（おすすめ理由生成）＆連動チャット履歴自動削除 | `REQ-TRIAGEGAP-007`, `008` | 1月13日以降（余裕時） |
+| **Phase 6** | `[追加]` 自然言語おすすめ理由生成＆連動チャット履歴自動削除 | `REQ-TRIAGEGAP-007`, `008` | 1月13日以降（余裕時） |
 
 ---
 
 ## 2. データベース構築・接続確認手順（Phase 1）
 
 ### TASK-TRIAGEGAP-001：新規テーブル定義SQLの作成とDB適用・接続確認
-
 * **対応要件ID / 設計ID:** `REQ-TRIAGEGAP-002`, `REQ-TRIAGEGAP-102`, `REQ-TRIAGEGAP-203` / `DES-TRIAGEGAP-002`, `DES-TRIAGEGAP-008`
 * **目的:** 既存DBテーブルに一切触れずに、TriageGap専用のテーブル群を安全に作成し、接続先DBを確定させる。
 * **依存関係:** なし（最初に実施）
 * **対象ファイル:**
-  * `sql/triagegap.sql`（新規作成）
+  * `sql/triagegap/triagegap.sql`（新規作成）
 * **変更概要:**
   * `triagegap_tasks`（必須機能用タスクテーブル）および `triagegap_chats`、`triagegap_chat_tasks`（追加機能用チャット履歴・中間テーブル）の `CREATE TABLE IF NOT EXISTS` とインデックス定義を記述する。
 * **DB接続先確認と安全な実行手順:**
   1. **接続先の事前確認:** ローカルの `.env` に設定されている `DATABASE_URL` のホスト名・DB名を確認し、意図しない本番共有DBへの誤操作でないことを確認する（`psql` または Neon Console を使用）。
   2. **既存テーブル一覧の確認:** SQL実行前に `\dt`（または `SELECT tablename FROM pg_tables WHERE schemaname = 'public';`）を実行し、既存テーブル（`todo_tasks`, `ai_qa_logs` 等）が存在することを確認する。
-  3. **SQL実行（冪等・安全実行）:** `DROP TABLE` は含めず、`CREATE TABLE IF NOT EXISTS` および `CREATE INDEX IF NOT EXISTS` のみで構成した `sql/triagegap.sql` を実行する。
+  3. **SQL実行（冪等・安全実行）:** `DROP TABLE` は含めず、`CREATE TABLE IF NOT EXISTS` および `CREATE INDEX IF NOT EXISTS` のみで構成した `sql/triagegap/triagegap.sql` を実行する。
      ```bash
      # psql を利用する場合の実行例（.env の DATABASE_URL を使用）
-     psql "$DATABASE_URL" -f sql/triagegap.sql
+     psql "$DATABASE_URL" -f sql/triagegap/triagegap.sql
      ```
   4. **作成結果確認:** `\dt triagegap_*` および `\d triagegap_tasks` を実行し、全カラム・制約（`CHECK`, `FOREIGN KEY`, `ON DELETE CASCADE`）・インデックスが設計書通りに作成されたこと、既存テーブルが変化していないことを確認する。
-* **定義SQL（`sql/triagegap.sql` に記述する内容）:**
+* **定義SQL（`sql/triagegap/triagegap.sql` に記述する内容）:**
   ```sql
   -- TriageGap 専用テーブル定義（既存テーブル非干渉）
   CREATE TABLE IF NOT EXISTS triagegap_tasks (
@@ -77,14 +75,13 @@
   );
   ```
 * **確認方法:** `SELECT count(*) FROM triagegap_tasks;` がエラーなく `0` を返し、既存 `SELECT count(*) FROM todo_tasks;` も正常応答すること。
-* **完了条件:** 3テーブルと1インデックスがPostgreSQL（Neon）上に作成され、`sql/triagegap.sql` がGitコミットされていること。
+* **完了条件:** 3テーブルと1インデックスがPostgreSQL（Neon）上に作成され、`sql/triagegap/triagegap.sql` がGitコミットされていること。
 
 ---
 
 ## 3. 必須機能実装タスク一覧（Phase 2 〜 Phase 4）
 
 ### TASK-TRIAGEGAP-002：DBアクセス層（Model）と優先度計算ロジックの実装
-
 * **対応要件ID / 設計ID:** `REQ-TRIAGEGAP-002`, `REQ-TRIAGEGAP-004`, `REQ-TRIAGEGAP-005`, `REQ-TRIAGEGAP-102`, `REQ-TRIAGEGAP-203` / `DES-TRIAGEGAP-002`, `DES-TRIAGEGAP-004`, `DES-TRIAGEGAP-005`, `DES-TRIAGEGAP-102`, `DES-TRIAGEGAP-203`
 * **目的:** パラメータ化クエリによるタスクCRUD・スキマ時間条件抽出と、現在時刻基準のハイブリッド優先度スコア算出を実装する。
 * **依存関係:** `TASK-TRIAGEGAP-001`
@@ -97,23 +94,25 @@
 * **確認方法:** `npm run build`（`tsc`）を実行し、TypeScriptコンパイルエラーが0件であることを確認する。
 * **完了条件:** `triagegapModel.ts` と `triagegapService.ts`（スコア算出部）がビルドを通り、Gitコミットされていること。
 
-### TASK-TRIAGEGAP-003：AI連携サービス（課題自動分解・2択意図判定・`search`条件抽出骨格）の実装
+---
 
+### TASK-TRIAGEGAP-003：AI連携サービス（課題自動分解・2択意図判定・検索条件抽出骨格）の実装
 * **対応要件ID / 設計ID:** `REQ-TRIAGEGAP-003`, `REQ-TRIAGEGAP-006`, `REQ-TRIAGEGAP-101`, `REQ-TRIAGEGAP-105`, `REQ-TRIAGEGAP-204` / `DES-TRIAGEGAP-003`, `DES-TRIAGEGAP-006`, `DES-TRIAGEGAP-101`, `DES-TRIAGEGAP-105`, `DES-TRIAGEGAP-204`
-* **目的:** Gemini API（`@google/genai`）を用いて、JST現在日時基準の課題分解・メタデータ抽出と、モードスイッチとの2択意図判定（不一致検知）、および `search` 判定時の条件抽出骨格を実装する。
+* **目的:** Gemini API（`@google/genai`）を用いて、JST現在日時基準の課題分解・メタデータ抽出と、モードスイッチとの2択意図判定（不一致検知）、および `search` 判定時の検索条件抽出（`searchCondition`）の骨格を実装する。
 * **依存関係:** `TASK-TRIAGEGAP-002`
 * **対象ファイル:**
   * `src/apps/triagegap/triagegapService.ts`（追記・編集）
 * **変更概要:**
   * 環境変数 `GEMINI_API_KEY`、`GEMINI_MODEL`（規定値：`gemini-3.5-flash-lite`）、`AI_DISABLED`（規定値：`false`）のチェック処理を実装（無効・未設定時は `TriagegapServiceError(503)` を送出）。
   * サーバー現在時刻から日本時間（JST: `Asia/Tokyo`）の `YYYY年MM月DD日(曜日) HH:mm` を生成し、`systemInstruction` に埋め込む（ユーザー入力 `contents` と分離）。
-  * Structured Outputs（`responseMimeType: "application/json"`, `responseSchema`）で `detectedIntent`（`'register' | 'search'`）、`tasks` 配列、および **`searchCondition`（`{ maxMinutes, maxFocusLevel }`）の抽出骨格**を実装する（Phase 5 時点で検索モード自由記述を送ってもエラーにならず SQL 検索へ繋がるようにする）。
-  * **25秒タイムアウト**（`AbortController`）と、AI出力値（タイトル文字数・所要時間1〜480分丸め・集中度フォールバック・締切ISOパース・`searchCondition` フォールバック）のサニタイズ処理を実装する。
+  * Structured Outputs（`responseMimeType: "application/json"`, `responseSchema`）で `detectedIntent`（`'register' | 'search'`）、`tasks` 配列、および `searchCondition`（`maxMinutes`, `maxFocusLevel`）を抽出する骨格を実装する（検索モードで自由記述を送られた場合でもエラーにならず条件抽出→実在タスク検索が動作するようにする）。
+  * **25秒タイムアウト**（`AbortController`）と、AI出力値（タイトル文字数・所要時間1〜480分丸め・集中度フォールバック・締切ISOパース・`searchCondition` サニタイズ）のフォールバック処理を実装する。
 * **確認方法:** `npm run build` による型チェック成功、および `GEMINI_API_KEY` 未設定時の503エラー変換ロジックのコードレビュー。
-* **完了条件:** AI連携ロジック（課題分解・意図判定・`searchCondition` 抽出骨格）が型エラーなくビルドでき、タイムアウト25秒と出力サニタイズが実装されてGitコミットされていること。
+* **完了条件:** AI連携ロジック（課題分解・2択判定・検索条件抽出骨格）が型エラーなくビルドでき、タイムアウト25秒と出力サニタイズが実装されてGitコミットされていること。
+
+---
 
 ### TASK-TRIAGEGAP-004：Controller・Router実装と `index.ts` への最小限マウント
-
 * **対応要件ID / 設計ID:** `REQ-TRIAGEGAP-001`〜`006`, `REQ-TRIAGEGAP-104`, `REQ-TRIAGEGAP-106`, `REQ-TRIAGEGAP-201`, `REQ-TRIAGEGAP-202` / `DES-TRIAGEGAP-001`, `DES-TRIAGEGAP-104`, `DES-TRIAGEGAP-106`, `DES-TRIAGEGAP-201`
 * **目的:** REST API（一覧取得・統合対話・完了/復元・削除）および画面ルートを構築し、既存サーバー `index.ts` へ最小限の変更で統合する。
 * **依存関係:** `TASK-TRIAGEGAP-003`
@@ -126,19 +125,20 @@
   * **変更内容:** `triagegapPageRouter`, `triagegapApiRouter` の `import` 文2行と、`app.use('/triagegap', triagegapPageRouter);` / `app.use('/api/triagegap', triagegapApiRouter);` の2行のみを既存ルーター群の末尾（`httpServer` 初期化直前）に追加する。既存ミドルウェアや既存ルートは一切変更しない。
 * **Controller実装詳細:**
   * `GET /api/triagegap/tasks`：未完了タスク・24h以内完了タスク返却。
-  * `POST /api/triagegap/interact`：入力検証（文字数1〜2000文字、型検証）後、`quick_filter` 検索・AI課題登録・モード不一致確認応答（`resultType: 'mode_mismatch'`）、および **`search` 意図確定時の `searchTasks` 呼び出し骨格（実在タスク抽出＋標準メッセージ返却）** を分岐実行する。登録・検索完了時は右ペイン即時再描画用に最新の未完了タスク一覧 `tasks` を必ずレスポンスに含める。
+  * `POST /api/triagegap/interact`：入力検証（文字数1〜2000文字、型検証）後、`quick_filter` 検索・AI課題登録・モード不一致確認応答（`resultType: 'mode_mismatch'`）・`search` 意図判定時の `searchTasks` 呼び出し骨格を分岐実行。登録・検索完了時は右ペイン即時再描画用に最新の未完了タスク一覧 `tasks` を必ずレスポンスに含める。
   * `PATCH /api/triagegap/tasks/:id/status`：完了更新・24時間以内Undo復元。
   * `DELETE /api/triagegap/tasks/:id`：物理削除（`204 No Content`）。
 * **確認方法:**
   1. `npm run build` および `npm run dev` でサーバー起動確認。
-  2. `curl` または REST クライアントで `GET /api/triagegap/tasks`、`POST /api/triagegap/interact`（登録・不一致・クイック検索・テキスト検索骨格）、`PATCH`、`DELETE` の正常系・異常系（400/404/503）を確認する。
+  2. `curl` または REST クライアントで `GET /api/triagegap/tasks`、`POST /api/triagegap/interact`（登録・不一致・クイック検索・検索モードテキスト入力）、`PATCH`、`DELETE` の正常系・異常系（400/404/503）を確認する。
   3. 既存 `GET /api/db-check`、`GET /api/v1/todos` の回帰確認。
 * **完了条件:** 全APIエンドポイントが設計書通りのJSON形式で動作し、既存APIに影響がないことを確認の上、Gitコミットされていること。
 
-### TASK-TRIAGEGAP-005：フロントエンド画面（EJS・CSS・JS）とTOP導線リンクの実装
+---
 
+### TASK-TRIAGEGAP-005：フロントエンド画面（EJS・CSS・JS）とTOP導線リンクの実装
 * **対応要件ID / 設計ID:** `REQ-TRIAGEGAP-001`〜`006`, `REQ-TRIAGEGAP-103`, `REQ-TRIAGEGAP-202`, `REQ-TRIAGEGAP-204` / `DES-TRIAGEGAP-001`, `DES-TRIAGEGAP-004`, `DES-TRIAGEGAP-005`, `DES-TRIAGEGAP-006`, `DES-TRIAGEGAP-103`, `DES-TRIAGEGAP-202`
-* **目的:** 2ペイン構成のUI（モード切替スイッチ、クイック検索パネル、テキスト入力、不一致確認UI、ハイブリッド優先度ボード、24時間以内復元枠）をXSS安全・インラインJSなしのクリーンな構成で実装し、TOP画面から遷移可能にする。
+* **目的:** 2ペイン構成のUI（モード切替スイッチ、クイック検索パネル、テキスト入力、不一致確認UI、ハイブリッド優先度ボード、24時間以内復元枠）をXSS安全に実装し、TOP画面から遷移可能にする。
 * **依存関係:** `TASK-TRIAGEGAP-004`
 * **対象ファイル:**
   * `views/triagegap/index.ejs`（新規作成）
@@ -149,9 +149,9 @@
   * **変更理由:** TOP画面（`/`）から新規アプリ `/triagegap` へユーザーがアクセスできるようにするため。
   * **変更内容:** `<main>` タグ内の末尾に `<p><a href="/triagegap">TriageGap（AI課題整理＆スキマ時間タスク）</a></p>` の1行のみを追加する。
 * **フロントエンド実装詳細:**
-  * `views/triagegap/index.ejs`：インライン `<script>` は記述せず、`<body data-ai-enabled="<%= aiEnabled %>">` の `data-*` 属性経由で設定値を渡す（CSP準拠・XSS防止、環境変数キーは一切出力しない）。
+  * `views/triagegap/index.ejs`：インライン `<script>` は記述せず、`<body data-ai-enabled="<%= aiEnabled %>">` の `data-*` 属性経由で初期設定を外部JSへ受け渡すクリーンな構成とする（CSP準拠・APIキー非露出）。
   * `public/triagegap/app.js`：
-    * `document.body.dataset.aiEnabled === 'true'` からAI有効状態を取得する。
+    * `document.body.dataset.aiEnabled === 'true'` からAI有効状態を読み取る。
     * すべての動的テキスト描画に `document.createElement` と `textContent` を使用（`innerHTML` 禁止によるXSS防止）。
     * 送信処理中は送信ボタンと操作ボタンを `disabled` 化しローディング表示を行う（二重送信防止）。
     * `POST /api/triagegap/interact` のレスポンスに含まれる `data.tasks` を受け取り、右ペインの優先度ボード全体を即座に再描画する。
@@ -167,7 +167,6 @@
 ## 4. テスト・初回Vercelデプロイ・公開確認（Phase 5）
 
 ### TASK-TRIAGEGAP-006：ローカル総合受入テスト・既存機能回帰テスト
-
 * **対応要件ID / 設計ID:** `REQ-TRIAGEGAP-001`〜`204` / `DES-TRIAGEGAP-001`〜`204`
 * **目的:** 本番デプロイ前に、必須機能の全受入条件および既存機能の回帰テストをローカルの本番ビルド（`npm run build && npm start`）で検証する。
 * **依存関係:** `TASK-TRIAGEGAP-005`
@@ -183,8 +182,9 @@
      * TOP（`/`）、DBチェック（`/api/db-check`）、TODO（`/todo`）、AI V1/V2（`/ai`, `/ai/v2`）、チャット V1/V2（`/chat`, `/chat/v2` + Socket.IO接続ログ）がすべて従来通り動作すること。
 * **完了条件:** 上記すべてのテスト項目に合格し、本番ビルド（`npm run build`）がエラーなく完了していること。
 
-### TASK-TRIAGEGAP-007：安全な最小構成でのVercel初回デプロイ・公開環境検証
+---
 
+### TASK-TRIAGEGAP-007：安全な最小構成でのVercel初回デプロイ・公開環境検証
 * **対応要件ID / 設計ID:** `REQ-TRIAGEGAP-201`〜`204` / `DES-TRIAGEGAP-201`〜`204`
 * **目的:** 必須機能が完成した安全な最小構成の状態でVercelへ初回デプロイし、本番環境での動作・ログ・DB接続先・既存機能影響を検証する。**重大な問題が残る機能は公開しない。**
 * **依存関係:** `TASK-TRIAGEGAP-006`
@@ -210,9 +210,8 @@
 ## 5. 追加機能実装タスク（Phase 6：必須機能完成後・余裕がある場合）
 
 ### TASK-TRIAGEGAP-008：`[追加]` 自然言語スキマ時間相談（おすすめ理由生成）＆チャット履歴自動削除の実装
-
 * **対応要件ID / 設計ID:** `REQ-TRIAGEGAP-007`, `REQ-TRIAGEGAP-008` / `DES-TRIAGEGAP-007`, `DES-TRIAGEGAP-008`
-* **目的:** Phase 3・4 で構築済みの `search` 抽出骨格を拡張し、実在タスクのみを対象としたAIおすすめ理由の生成と、課題・相談連動型チャット履歴の保存・自動削除機能を実装する。
+* **目的:** 必須機能の安定稼働を確認した後、Phase 3 で構築した `search` 条件抽出骨格を拡張し、実在タスクのみを対象としたおすすめ理由生成および課題・相談連動型チャット履歴の保存・自動削除機能を追加する。
 * **依存関係:** `TASK-TRIAGEGAP-007`（必須機能のデプロイ・検証完了後）
 * **対象ファイル:**
   * `src/apps/triagegap/triagegapModel.ts`
@@ -221,7 +220,7 @@
   * `public/triagegap/app.js`
 * **変更概要:**
   * `triagegapModel.ts`：`triagegap_chats` および `triagegap_chat_tasks` への履歴保存（登録時・および検索ヒット1件以上時のみ保存し0件時は保存しない）、直近履歴取得、および設計書第5.3章のクリーンアップSQL（全関連タスク削除または完了後24時間経過時に自動削除）を実装する。
-  * `triagegapService.ts`：SQLで絞り込んだ**実在タスクのみ**をコンテキストとして渡し、ハルシネーションのない「今やるべきおすすめ理由」コメントを生成する。
+  * `triagegapService.ts`：`search` モードの自由記述から抽出した条件でSQL絞り込みを行った**実在タスクのみ**を対象とした「今やるべき理由」のコメント生成および過去履歴の文脈参照を実装する。
   * `app.js`：左ペインに直近の相談履歴を表示する。
 * **確認方法:**
   1. 「あと25分、少し眠い」等で自然言語検索を行い、実在タスクのみが理由付きで提案され、`triagegap_chats` に保存されること（0件ヒット時は保存されないこと）。
@@ -234,5 +233,5 @@
 ## 6. 前提・未確定事項
 
 1. **スケジュール前提:** 本手順書は `01_request.md` および `02_requirements.md` の目標である **1月13日までの必須機能完成** に合わせて計画している。Phase 1〜5（`TASK-TRIAGEGAP-001`〜`007`）を最優先で完遂し、Phase 6（`TASK-TRIAGEGAP-008`）は1月13日の本番公開確認後に着手する。
-2. **DB環境前提:** `sql/triagegap.sql` の実行権限を持つ PostgreSQL（Neon）の接続情報（`DATABASE_URL`）がローカル `.env` および Vercel 環境変数に設定済みであることを前提とする。
+2. **DB環境前提:** `sql/triagegap/triagegap.sql` の実行権限を持つ PostgreSQL（Neon）の接続情報（`DATABASE_URL`）がローカル `.env` および Vercel 環境変数に設定済みであることを前提とする。
 3. **未確定事項:** 設計書（`03_design.md`）にて仕様・DBスキーマ・API形式はすべて確定済みであり、現時点で実装上の未確定事項はない。

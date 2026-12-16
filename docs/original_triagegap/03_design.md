@@ -433,7 +433,7 @@
 
 ## 5. DB設計・テーブル名・制約（DB使用時）
 
-既存テーブルと完全に分離するため、すべてのテーブル・インデックスにプレフィックス `triagegap_` を付与し、`sql/triagegap.sql` に定義する。
+既存テーブルと完全に分離するため、すべてのテーブル・インデックスにプレフィックス `triagegap_` を付与し、`sql/triagegap/triagegap.sql` に定義する。
 
 ### 5.1 ER図
 
@@ -459,7 +459,7 @@
                                             +-----------------------------------+
 ```
 
-### 5.2 テーブル定義（`sql/triagegap.sql`）
+### 5.2 テーブル定義（`sql/triagegap/triagegap.sql`）
 
 #### (1) `triagegap_tasks`（タスク管理テーブル：[必須]）
 | カラム名 | データ型 | NULL | デフォルト | 制約・説明 |
@@ -563,7 +563,7 @@
 
 | ファイルパス | 役割・責務 |
 | :--- | :--- |
-| `sql/triagegap.sql` | `triagegap_tasks`、`triagegap_chats`、`triagegap_chat_tasks` テーブルおよびインデックス定義SQL |
+| `sql/triagegap/triagegap.sql` | `triagegap_tasks`、`triagegap_chats`、`triagegap_chat_tasks` テーブルおよびインデックス定義SQL |
 | `src/apps/triagegap/triagegapRouter.ts` | `/triagegap` 画面ルーターおよび `/api/triagegap` APIルーターの定義 |
 | `src/apps/triagegap/triagegapController.ts` | リクエスト検証、Service/Model呼び出し、HTTPレスポンス整形、エラーハンドリング |
 | `src/apps/triagegap/triagegapService.ts` | 優先度スコア動的計算、JST日時生成、Gemini API連携（タスク分解・意図判定・自然言語検索）、エラー変換 |
@@ -649,4 +649,4 @@
 | `REQ-TRIAGEGAP-204` | `DES-TRIAGEGAP-204` | `GEMINI_MODEL` / `AI_DISABLED` 制御、タイムアウト25秒統一、送信ボタンロックによる多重送信防止（第2.2・6.3・9.2章） | 非機能 |
 
 ### 10.2 未確定事項
-現時点で設計上の未確定事項・矛盾はありません。実装フェーズではまず `sql/triagegap.sql` のDB適用を行い、続いて必須機能（`DES-TRIAGEGAP-001`〜`006`）から順に実装・動作確認を進めます。
+現時点で設計上の未確定事項・矛盾はありません。実装フェーズではまず `sql/triagegap/triagegap.sql` のDB適用を行い、続いて必須機能（`DES-TRIAGEGAP-001`〜`006`）から順に実装・動作確認を進めます。
