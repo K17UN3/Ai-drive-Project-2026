@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TriageGap - AI課題整理＆スキマ時間タスク</title>
+  <link rel="stylesheet" href="/triagegap/style.css">
+</head>
+<body data-ai-enabled="<%= aiEnabled %>">
+  <header class="tg-header">
+    <div class="tg-header-inner">
+      <div class="tg-brand">
+        <h1 class="tg-title">TriageGap</h1>
+        <span class="tg-subtitle">AI課題トリアージ ＆ スキマ時間タスク抽出</span>
+      </div>
+      <nav class="tg-nav">
+        <a href="/" class="tg-back-link">← TOPページへ戻る</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="tg-container">
+    <!-- グローバル通知バナー（エラー・完了トースト） -->
+    <div id="tg-toast" class="tg-toast hidden" role="status" aria-live="polite"></div>
+
+    <div class="tg-grid">
+      <!-- ==================== 左ペイン：AI操作・スキマ時間検索 ==================== -->
+      <section class="tg-pane tg-pane-left" aria-label="AI操作・スキマ時間検索パネル">
+        <!-- モード切り替えスイッチ -->
+        <div class="tg-card">
+          <div class="tg-mode-switch" role="tablist" aria-label="操作モード切替">
+            <button
+              type="button"
+              id="mode-register-btn"
+              class="tg-mode-btn active"
+              role="tab"
+              aria-selected="true"
+              data-mode="register"
+            >
+              課題登録（AI分解）
+            </button>
+            <button
+              type="button"
+              id="mode-search-btn"
+              class="tg-mode-btn"
+              role="tab"
+              aria-selected="false"
+              data-mode="search"
+            >
+              スキマ時間検索
+            </button>
+          </div>
+
+          <!-- AI機能停止中バナー（AI_DISABLED=true や APIキー未設定時に表示） -->
+          <% if (!aiEnabled) { %>
+            <div class="tg-alert tg-alert-warn">
+              現在AI機能は停止中です。タスク一覧の確認・完了・削除、および下の「クイック検索」は引き続きご利用いただけます。
+            </div>
+          <% } %>
+
+          <!-- クイック検索パネル（スキマ時間検索モード選択時に表示） -->
+          <div id="quick-search-panel" class="tg-quick-panel hidden">
+            <h2 class="tg-section-heading">クイック条件でスキマ時間検索</h2>
+            <div class="tg-filter-group">
+              <span class="tg-filter-label">使える時間（上限）:</span>
+              <div class="tg-chip-group" id="filter-minutes-group">
+                <button type="button" class="tg-chip" data-minutes="15">15分</button>
+                <button type="button" class="tg-chip active" data-minutes="30">30分</button>
+                <button type="button" class="tg-chip" data-minutes="60">60分</button>
+                <button type="button" class="tg-chip" data-minutes="999">指定なし</button>
+              </div>
+            </div>
+
+            <div class="tg-filter-group">
+              <span class="tg-filter-label">今の集中度・体調:</span>
+              <div class="tg-chip-group" id="filter-focus-group">
+                <button type="button" class="tg-chip active" data-focus="low">低（眠い・疲れた）</button>
+                <button type="button" class="tg-chip" data-focus="medium">中まで（普通）</button>
+                <button type="button" class="tg-chip" data-focus="high">すべて（集中できる）</button>
+              </div>
+            </div>
+
+            <button type="button" id="quick-search-submit-btn" class="tg-btn tg-btn-secondary tg-btn-full">
+              この条件でタスクを抽出する
+            </button>
+          </div>
+
+          <!-- テキスト入力フォーム -->
+          <form id="interact-form" class="tg-form" novalidate>
+            <label for="interact-textarea" id="interact-label" class="tg-label">
+              課題の要項・やることメモを入力（AIが小タスクへ自動分解します）
+            </label>
+            <textarea
+              id="interact-textarea"
+              class="tg-textarea"
+              rows="5"
+              maxlength="2000"
+              placeholder="例：明日17時までにWeb開発の設計書を提出する。まず要件確認15分とER図作成30分をやる。"
+            ></textarea>
+            <div class="tg-form-footer">
+              <span id="char-counter" class="tg-char-counter">0 / 2000 文字</span>
+              <button
+                type="submit"
+                id="interact-submit-btn"
+                class="tg-btn tg-btn-primary"
+                <%= !aiEnabled ? 'disabled' : '' %>
+              >
+                AIで課題を分解・登録する
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- AI応答・不一致確認・検索結果カード表示エリア -->
+        <div id="ai-response-area" class="tg-response-area" aria-live="polite">
+          <div class="tg-placeholder-box">
+            ここにAIの分解結果や、スキマ時間に合うおすすめタスクの提案が表示されます。
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 右ペイン：ハイブリッド優先度ボード ==================== -->
+      <section class="tg-pane tg-pane-right" aria-label="ハイブリッド優先度ボード">
+        <div class="tg-board-header">
+          <div>
+            <h2 class="tg-board-title">ハイブリッド優先度ボード</h2>
+            <p class="tg-board-desc">締切の近さ × 手軽さ（所要時間）から今やるべき順に自動整列</p>
+          </div>
+          <div class="tg-board-actions">
+            <span id="active-task-count" class="tg-count-badge">0 件</span>
+            <button type="button" id="refresh-board-btn" class="tg-btn tg-btn-ghost" title="最新スコアで再読み込み">
+              更新
+            </button>
+          </div>
+        </div>
+
+        <!-- 未完了タスク一覧 -->
+        <div id="active-task-list" class="tg-task-list">
+          <div class="tg-loading-box">タスクを読み込んでいます...</div>
+        </div>
+
+        <!-- 最近完了したタスク（24時間以内復元枠） -->
+        <details id="completed-section" class="tg-completed-details">
+          <summary class="tg-completed-summary">
+            <span>最近完了したタスク（24時間以内は元に戻せます）</span>
+            <span id="completed-task-count" class="tg-count-badge tg-count-muted">0 件</span>
+          </summary>
+          <div id="completed-task-list" class="tg-completed-list"></div>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <script src="/triagegap/app.js" defer></script>
+</body>
+</html>
