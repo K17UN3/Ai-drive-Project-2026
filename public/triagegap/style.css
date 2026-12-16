@@ -1,0 +1,651 @@
+:root {
+--tg-bg: #f4f6f9;
+--tg-surface: #ffffff;
+--tg-surface-muted: #f8fafc;
+--tg-border: #dce2ec;
+--tg-text: #1e293b;
+--tg-text-muted: #64748b;
+--tg-primary: #2563eb;
+--tg-primary-hover: #1d4ed8;
+--tg-primary-soft: #eff6ff;
+--tg-secondary: #0f766e;
+--tg-secondary-hover: #115e59;
+--tg-danger: #dc2626;
+--tg-danger-soft: #fef2f2;
+--tg-warn-bg: #fffbeb;
+--tg-warn-border: #f59e0b;
+--tg-warn-text: #92400e;
+--tg-radius: 10px;
+--tg-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+*,
+*::before,
+*::after {
+box-sizing: border-box;
+}
+
+body {
+margin: 0;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+background-color: var(--tg-bg);
+color: var(--tg-text);
+line-height: 1.55;
+}
+
+.hidden {
+display: none !important;
+}
+
+/* ヘッダー */
+.tg-header {
+background-color: var(--tg-surface);
+border-bottom: 1px solid var(--tg-border);
+position: sticky;
+top: 0;
+z-index: 20;
+}
+
+.tg-header-inner {
+max-width: 1280px;
+margin: 0 auto;
+padding: 12px 20px;
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 12px;
+flex-wrap: wrap;
+}
+
+.tg-brand {
+display: flex;
+align-items: baseline;
+gap: 12px;
+flex-wrap: wrap;
+}
+
+.tg-title {
+margin: 0;
+font-size: 1.35rem;
+font-weight: 800;
+color: var(--tg-primary);
+letter-spacing: -0.02em;
+}
+
+.tg-subtitle {
+font-size: 0.85rem;
+color: var(--tg-text-muted);
+}
+
+.tg-back-link {
+color: var(--tg-text-muted);
+text-decoration: none;
+font-size: 0.875rem;
+padding: 6px 10px;
+border-radius: 6px;
+border: 1px solid var(--tg-border);
+background: var(--tg-surface-muted);
+}
+
+.tg-back-link:hover {
+color: var(--tg-text);
+background: #eef2f6;
+}
+
+/* メインコンテナ・2ペインレイアウト */
+.tg-container {
+max-width: 1280px;
+margin: 0 auto;
+padding: 20px;
+}
+
+.tg-grid {
+display: grid;
+grid-template-columns: 420px 1fr;
+gap: 20px;
+align-items: start;
+}
+
+@media (max-width: 920px) {
+.tg-grid {
+grid-template-columns: 1fr;
+}
+}
+
+/* トースト通知 */
+.tg-toast {
+margin-bottom: 16px;
+padding: 12px 16px;
+border-radius: var(--tg-radius);
+font-size: 0.9rem;
+font-weight: 500;
+border: 1px solid transparent;
+}
+
+.tg-toast.info {
+background: var(--tg-primary-soft);
+border-color: #bfdbfe;
+color: #1e40af;
+}
+
+.tg-toast.success {
+background: #ecfdf5;
+border-color: #a7f3d0;
+color: #065f46;
+}
+
+.tg-toast.error {
+background: var(--tg-danger-soft);
+border-color: #fecaca;
+color: #991b1b;
+}
+
+/* カード・左ペイン */
+.tg-card {
+background: var(--tg-surface);
+border: 1px solid var(--tg-border);
+border-radius: var(--tg-radius);
+padding: 16px;
+box-shadow: var(--tg-shadow);
+}
+
+.tg-mode-switch {
+display: grid;
+grid-template-columns: 1fr 1fr;
+background: var(--tg-bg);
+padding: 4px;
+border-radius: 8px;
+gap: 4px;
+margin-bottom: 14px;
+}
+
+.tg-mode-btn {
+border: none;
+background: transparent;
+padding: 9px 10px;
+border-radius: 6px;
+font-size: 0.9rem;
+font-weight: 600;
+color: var(--tg-text-muted);
+cursor: pointer;
+transition: all 0.15s ease;
+}
+
+.tg-mode-btn.active {
+background: var(--tg-surface);
+color: var(--tg-primary);
+box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.tg-alert {
+padding: 10px 12px;
+border-radius: 8px;
+font-size: 0.85rem;
+margin-bottom: 14px;
+}
+
+.tg-alert-warn {
+background: var(--tg-warn-bg);
+border: 1px solid var(--tg-warn-border);
+color: var(--tg-warn-text);
+}
+
+/* クイック検索パネル */
+.tg-quick-panel {
+background: var(--tg-surface-muted);
+border: 1px solid var(--tg-border);
+border-radius: 8px;
+padding: 12px;
+margin-bottom: 14px;
+}
+
+.tg-section-heading {
+margin: 0 0 10px;
+font-size: 0.9rem;
+font-weight: 700;
+color: var(--tg-secondary);
+}
+
+.tg-filter-group {
+margin-bottom: 10px;
+}
+
+.tg-filter-label {
+display: block;
+font-size: 0.8rem;
+font-weight: 600;
+color: var(--tg-text-muted);
+margin-bottom: 5px;
+}
+
+.tg-chip-group {
+display: flex;
+flex-wrap: wrap;
+gap: 6px;
+}
+
+.tg-chip {
+border: 1px solid var(--tg-border);
+background: var(--tg-surface);
+color: var(--tg-text);
+padding: 5px 10px;
+border-radius: 999px;
+font-size: 0.8rem;
+cursor: pointer;
+transition: all 0.12s ease;
+}
+
+.tg-chip:hover {
+border-color: var(--tg-secondary);
+}
+
+.tg-chip.active {
+background: var(--tg-secondary);
+border-color: var(--tg-secondary);
+color: #ffffff;
+font-weight: 600;
+}
+
+/* フォーム */
+.tg-label {
+display: block;
+font-size: 0.85rem;
+font-weight: 600;
+margin-bottom: 6px;
+}
+
+.tg-textarea {
+width: 100%;
+padding: 10px 12px;
+border: 1px solid var(--tg-border);
+border-radius: 8px;
+font-family: inherit;
+font-size: 0.92rem;
+resize: vertical;
+min-height: 110px;
+}
+
+.tg-textarea:focus {
+outline: none;
+border-color: var(--tg-primary);
+box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.tg-form-footer {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 8px;
+margin-top: 10px;
+}
+
+.tg-char-counter {
+font-size: 0.78rem;
+color: var(--tg-text-muted);
+}
+
+/* ボタン共通 */
+.tg-btn {
+border: none;
+border-radius: 8px;
+padding: 9px 14px;
+font-size: 0.88rem;
+font-weight: 600;
+cursor: pointer;
+transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.tg-btn:disabled {
+opacity: 0.55;
+cursor: not-allowed;
+}
+
+.tg-btn-primary {
+background: var(--tg-primary);
+color: #ffffff;
+}
+
+.tg-btn-primary:hover:not(:disabled) {
+background: var(--tg-primary-hover);
+}
+
+.tg-btn-secondary {
+background: var(--tg-secondary);
+color: #ffffff;
+}
+
+.tg-btn-secondary:hover:not(:disabled) {
+background: var(--tg-secondary-hover);
+}
+
+.tg-btn-full {
+width: 100%;
+margin-top: 4px;
+}
+
+.tg-btn-ghost {
+background: var(--tg-surface);
+border: 1px solid var(--tg-border);
+color: var(--tg-text);
+padding: 6px 12px;
+font-size: 0.82rem;
+}
+
+.tg-btn-ghost:hover:not(:disabled) {
+background: #eef2f6;
+}
+
+/* AI応答エリア */
+.tg-response-area {
+margin-top: 16px;
+}
+
+.tg-placeholder-box {
+background: var(--tg-surface);
+border: 1px dashed var(--tg-border);
+border-radius: var(--tg-radius);
+padding: 16px;
+font-size: 0.85rem;
+color: var(--tg-text-muted);
+text-align: center;
+}
+
+.tg-response-card {
+background: var(--tg-surface);
+border: 1px solid var(--tg-border);
+border-left: 4px solid var(--tg-primary);
+border-radius: var(--tg-radius);
+padding: 14px 16px;
+box-shadow: var(--tg-shadow);
+}
+
+.tg-response-card.mismatch {
+border-left-color: var(--tg-warn-border);
+background: var(--tg-warn-bg);
+}
+
+.tg-response-card.search {
+border-left-color: var(--tg-secondary);
+}
+
+.tg-response-title {
+margin: 0 0 6px;
+font-size: 0.92rem;
+font-weight: 700;
+}
+
+.tg-response-body {
+margin: 0;
+font-size: 0.88rem;
+white-space: pre-wrap;
+}
+
+.tg-mismatch-actions {
+display: flex;
+flex-wrap: wrap;
+gap: 8px;
+margin-top: 12px;
+}
+
+.tg-mini-list {
+margin: 10px 0 0;
+padding-left: 18px;
+font-size: 0.85rem;
+}
+
+.tg-mini-list li {
+margin-bottom: 4px;
+}
+
+/* 右ペイン：優先度ボード */
+.tg-pane-right {
+background: var(--tg-surface);
+border: 1px solid var(--tg-border);
+border-radius: var(--tg-radius);
+padding: 18px;
+box-shadow: var(--tg-shadow);
+}
+
+.tg-board-header {
+display: flex;
+align-items: flex-start;
+justify-content: space-between;
+gap: 12px;
+padding-bottom: 12px;
+border-bottom: 1px solid var(--tg-border);
+margin-bottom: 14px;
+}
+
+.tg-board-title {
+margin: 0;
+font-size: 1.1rem;
+font-weight: 700;
+}
+
+.tg-board-desc {
+margin: 2px 0 0;
+font-size: 0.8rem;
+color: var(--tg-text-muted);
+}
+
+.tg-board-actions {
+display: flex;
+align-items: center;
+gap: 8px;
+}
+
+.tg-count-badge {
+background: var(--tg-primary-soft);
+color: var(--tg-primary);
+font-weight: 700;
+font-size: 0.8rem;
+padding: 4px 10px;
+border-radius: 999px;
+}
+
+.tg-count-muted {
+background: #f1f5f9;
+color: var(--tg-text-muted);
+}
+
+.tg-task-list {
+display: flex;
+flex-direction: column;
+gap: 10px;
+}
+
+.tg-loading-box,
+.tg-empty-box {
+padding: 28px 16px;
+text-align: center;
+color: var(--tg-text-muted);
+font-size: 0.9rem;
+background: var(--tg-surface-muted);
+border-radius: 8px;
+}
+
+/* タスクカード */
+.tg-task-card {
+border: 1px solid var(--tg-border);
+border-radius: 9px;
+padding: 12px 14px;
+background: var(--tg-surface);
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 12px;
+transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.tg-task-card:hover {
+border-color: #94a3b8;
+}
+
+.tg-task-card.highlighted {
+border: 2px solid var(--tg-secondary);
+background: #f0fdfa;
+}
+
+.tg-task-main {
+min-width: 0;
+flex: 1;
+}
+
+.tg-task-top {
+display: flex;
+align-items: center;
+flex-wrap: wrap;
+gap: 6px;
+margin-bottom: 5px;
+}
+
+.tg-score-badge {
+font-size: 0.75rem;
+font-weight: 700;
+padding: 2px 8px;
+border-radius: 999px;
+}
+
+.tg-score-high {
+background: #fee2e2;
+color: #b91c1c;
+}
+
+.tg-score-mid {
+background: #fef3c7;
+color: #b45309;
+}
+
+.tg-score-low {
+background: #e0f2fe;
+color: #0369a1;
+}
+
+.tg-meta-badge {
+font-size: 0.75rem;
+padding: 2px 8px;
+border-radius: 6px;
+background: #f1f5f9;
+color: #334155;
+}
+
+.tg-focus-low {
+background: #dcfce7;
+color: #166534;
+}
+
+.tg-focus-medium {
+background: #fef9c3;
+color: #854d0e;
+}
+
+.tg-focus-high {
+background: #fae8ff;
+color: #86198f;
+}
+
+.tg-task-title {
+margin: 0 0 4px;
+font-size: 0.98rem;
+font-weight: 700;
+word-break: break-word;
+}
+
+.tg-task-deadline {
+margin: 0;
+font-size: 0.8rem;
+color: var(--tg-text-muted);
+}
+
+.tg-task-deadline.overdue {
+color: var(--tg-danger);
+font-weight: 700;
+}
+
+.tg-task-buttons {
+display: flex;
+align-items: center;
+gap: 6px;
+flex-shrink: 0;
+}
+
+.tg-btn-complete {
+background: #10b981;
+color: #ffffff;
+padding: 7px 12px;
+font-size: 0.82rem;
+}
+
+.tg-btn-complete:hover:not(:disabled) {
+background: #059669;
+}
+
+.tg-btn-delete {
+background: var(--tg-surface);
+border: 1px solid #fecaca;
+color: var(--tg-danger);
+padding: 6px 10px;
+font-size: 0.82rem;
+}
+
+.tg-btn-delete:hover:not(:disabled) {
+background: var(--tg-danger-soft);
+}
+
+@media (max-width: 560px) {
+.tg-task-card {
+flex-direction: column;
+align-items: stretch;
+}
+.tg-task-buttons {
+justify-content: flex-end;
+}
+}
+
+/* 最近完了したタスク（24時間以内復元枠） */
+.tg-completed-details {
+margin-top: 20px;
+border-top: 1px solid var(--tg-border);
+padding-top: 14px;
+}
+
+.tg-completed-summary {
+cursor: pointer;
+font-size: 0.9rem;
+font-weight: 600;
+color: var(--tg-text-muted);
+display: flex;
+align-items: center;
+justify-content: space-between;
+list-style: none;
+}
+
+.tg-completed-list {
+margin-top: 10px;
+display: flex;
+flex-direction: column;
+gap: 8px;
+}
+
+.tg-completed-item {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 10px;
+padding: 9px 12px;
+border-radius: 8px;
+background: var(--tg-surface-muted);
+border: 1px solid var(--tg-border);
+}
+
+.tg-completed-title {
+font-size: 0.88rem;
+color: var(--tg-text-muted);
+text-decoration: line-through;
+word-break: break-word;
+}
+
+.tg-completed-meta {
+font-size: 0.75rem;
+color: var(--tg-text-muted);
+}
