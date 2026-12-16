@@ -443,6 +443,13 @@
       showToast('入力テキストは 2,000 文字以内で入力してください。', 'error');
       return;
     }
+    if (/<\/?[a-z][\s\S]*?>/i.test(trimmed)) {
+      showToast(
+        '無効な文字（HTMLタグやスクリプトなど）が含まれています。通常のテキストで入力してください。',
+        'error'
+      );
+      return;
+    }
 
     hideToast();
     setBusy(true, 'AIが解析中...');

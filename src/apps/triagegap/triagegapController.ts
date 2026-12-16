@@ -20,6 +20,7 @@ import {
 
 const MAX_TEXT_LENGTH = 2000;
 const MAX_MINUTES_LIMIT = 1440;
+const HTML_TAG_PATTERN = /<\/?[a-z][\s\S]*?>/i;
 
 /**
  * 統一成功レスポンス返却ヘルパー
@@ -285,6 +286,16 @@ export async function interact(req: Request, res: Response): Promise<void> {
         400,
         'VALIDATION_ERROR',
         `入力テキストは ${MAX_TEXT_LENGTH} 文字以内で入力してください（現在 ${trimmedText.length} 文字）。`
+      );
+      return;
+    }
+
+    if (HTML_TAG_PATTERN.test(trimmedText)) {
+      sendError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        '無効な文字（HTMLタグやスクリプトなど）が含まれています。通常のテキストで入力してください。'
       );
       return;
     }
