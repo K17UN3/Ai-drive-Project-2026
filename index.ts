@@ -7,6 +7,7 @@ import { aiRouter } from './src/apps/ai/aiRouter';
 import { aiV2Router } from './src/apps/ai/v2/aiV2Router';
 import { chatPageRouter, chatApiRouter } from './src/apps/chat/chatRouter';
 import { chatV2PageRouter, chatV2ApiRouter } from './src/apps/chat_v2/chatV2Router';
+import { triagegapPageRouter, triagegapApiRouter } from './src/apps/triagegap/triagegapRouter';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -63,6 +64,10 @@ app.use('/api/chat/v2', chatV2ApiRouter);
 // --- チャット機能 V1 画面・APIルーティング登録 ---
 app.use('/chat', chatPageRouter);
 app.use('/api/chat', chatApiRouter);
+
+// --- TriageGap 画面・APIルーティング登録 ---
+app.use('/triagegap', triagegapPageRouter);
+app.use('/api/triagegap', triagegapApiRouter);
 
 // --- HTTPサーバー & Socket.IO 初期化 ---
 const httpServer = http.createServer(app);
